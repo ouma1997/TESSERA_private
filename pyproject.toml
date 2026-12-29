@@ -1,0 +1,21 @@
+[project]
+name = "tessera-pancreas"
+version = "0.2.0"
+description = "TESSERA research prototype for cross-modal communication and evidence review."
+requires-python = ">=3.11"
+dependencies = ["numpy", "pandas", "scipy", "scikit-learn", "matplotlib"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["agents", "core", "eval"]
+py-modules = ["config", "research", "run_full"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
