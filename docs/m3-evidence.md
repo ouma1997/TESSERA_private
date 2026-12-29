@@ -2,6 +2,8 @@
 
 **Status** — Planned. This is a self-contained task for a contributor or coding agent working from the TESSERA repository root. [Architecture](architecture.zh.md) · [Roadmap](roadmap.zh.md) · [Current usage](../README.md)
 
+See the [research handoff](research-handoff.zh.md) for the paired analysis, scope limits, failure tests and figure requirements.
+
 ## Outcome
 
 Implement one reproducible Clinical × Physiology investigation. A reviewer starting from an insight must be able to locate the exact statistic or figure behind it, inspect the underlying observations and selection rules locally, and rerun the analysis in a clean output directory. A reviewer starting from a changed input must be able to list affected downstream results.

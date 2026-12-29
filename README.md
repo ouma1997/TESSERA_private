@@ -12,6 +12,7 @@ The title describes the research goal. This prototype learns interpretable linea
 
 The current prototype covers M1–M2. We want to test whether agents can learn a common biological concept, estimate it independently from each modality and transfer it to unseen donors. Each proposed coordinate must explain both why the concept exists and how a particular donor received a score.
 
+- [Start here for Claude or Gemini · 中文](docs/research-handoff.zh.md) gives the scientific rationale, scope limits, stage tests and a reproducible synthetic figure. The current assignment covers M3 only.
 - [Architecture and evidence model · 中文](docs/architecture.zh.md) follows a coordinate back to its observations, analysis code, figures and competing interpretations.
 - [M3–M10 roadmap · 中文](docs/roadmap.zh.md) defines the experiments and criteria for advancing.
 - [M3 implementation brief](docs/m3-evidence.md) is the next contributor task. Start with one reproducible clinical–physiology analysis.
