@@ -6,13 +6,22 @@ from unittest.mock import Mock
 
 from agents import PhysiologyAgent
 from agents.explorer import ask
-from config import MODALITY_SKILLS, SKILLS_DIR
+from config import MODALITY_SKILLS, SKILLS_DIR, SYSTEM_ROOT
 from core.llm import LLMResponse
 from core.skills import SkillIndex, _parse_frontmatter, load_skills_for_modality, match_reference
 
 
-@unittest.skipUnless((SKILLS_DIR / "manifest.json").is_file(), "Requires external skills bundle")
 class CommunitySkillsTests(unittest.TestCase):
+    def test_bundled_resources(self):
+        index = SkillIndex(SYSTEM_ROOT / "pancreas_analysis_skills")
+        self.assertEqual(len(index.entries), 7)
+        self.assertEqual(len(index.text), 26)
+        scripts = {path for path in index.hashes if path.endswith(".py")}
+        self.assertEqual(scripts, {
+            "pancreas-clinical-and-genetics/scripts/audit_clinical_labels.py",
+            "pancreas-islet-physiology/scripts/check_physiology_qc.py",
+        })
+
     def test_no_prefix_limit(self):
         index = SkillIndex()
         loaded = set()

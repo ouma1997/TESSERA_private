@@ -216,10 +216,10 @@ def main():
         ap.error("--demo runs offline and cannot use --llm")
     if args.steps < 1:
         ap.error("--steps must be positive")
-    if not args.demo and (
-        not SNAPSHOT_DB.is_file() or not (SKILLS_DIR / "manifest.json").is_file()
-    ):
-        ap.error("Set TESSERA_SNAPSHOT_DB and TESSERA_SKILLS_DIR or use --demo for synthetic data.")
+    if not args.demo and not SNAPSHOT_DB.is_file():
+        ap.error("Set TESSERA_SNAPSHOT_DB or use --demo for synthetic data.")
+    if not args.demo and not (SKILLS_DIR / "manifest.json").is_file():
+        ap.error(f"Missing skills manifest in {SKILLS_DIR}. Check TESSERA_SKILLS_DIR.")
     out = args.out or (
         Path("runs/demo")
         if args.demo

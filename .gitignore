@@ -2,7 +2,6 @@
 /runs/
 /data/
 /00.dataset/
-/pancreas_analysis_skills/
 *.sqlite*
 *.db*
 *.jsonl

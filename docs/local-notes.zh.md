@@ -5,7 +5,9 @@
 在仓库根目录运行下方命令。首次试用可先执行 `python research.py --demo --out runs/demo --steps 8 --freeze`，使用纯合成数据，不依赖真实队列或本地模型。
 
 ## Community skills
-完整读取 外部 skills 包 中路由和对应模态的正文。根据任务从参考文档补入完整段落或表格行，跨模态问题也检索对方的方法。只有模型服务明确报告输入过长时才回退到必要规则和相关章节，再失败则报错。研究记录中的 skills.mode 区分 full_body 与 sections，引用仅核对可定位的原文，不能证明模型解释正确。
+默认使用[仓库内的 skills 包](../pancreas_analysis_skills/README.md)，安装 wheel 后也可直接使用。仓库副本调整了路径和部分示例，哈希与原包不同。续跑旧实验时可设置 `TESSERA_SKILLS_DIR` 指向当时使用的原包。
+
+系统完整读取路由和对应模态的正文。根据任务从参考文档补入完整段落或表格行，跨模态问题也检索对方的方法。只有模型服务明确报告输入过长时才回退到必要规则和相关章节，再失败则报错。研究记录中的 skills.mode 区分 full_body 与 sections，引用仅核对可定位的原文，不能证明模型解释正确。
 
 - `python -B -m core.skills "Vanderbilt glucose perifusion"` 搜索 7 份正文、14 份参考资料及 5 份清单。
 - `python -B -m core.skill_qc --out runs/my_audit` 执行包内临床与生理 QC，输出原始报告和摘要。完整重跑自动执行。单独运行 research.py --llm 默认在输出目录下运行或复用 qc，也可用 PANCREAS_QC 指定已生成的审计目录。原始工作簿变更时请新建审计目录。审计不会改写特征快照。

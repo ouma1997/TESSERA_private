@@ -1,0 +1,280 @@
+{
+  "package": "pancreas_analysis_skills",
+  "version": "1.1.0",
+  "generated": "2026-12-28",
+  "source_release": "V4.1.1 (2026-11-17, HPAP-219 live / 221 accepted)",
+  "source_inventories": [
+    "_inventory/pancdb_analysis_inventory.md",
+    "_inventory/local_sop_and_schema_inventory.md"
+  ],
+  "literature_inventories": [
+    "_literature/clinical_grs_and_physiology_lit.md",
+    "_literature/scrna_epigenomics_lit.md",
+    "_literature/spatial_imaging_immune_lit.md"
+  ],
+  "verified_counts": {
+    "unique_dois_total": 176,
+    "unique_publication_or_preprint_dois": 161,
+    "unique_gse_series": 25,
+    "pancreas_emtab_accessions": 3,
+    "egas_accessions": 2,
+    "dbgap_phs_accessions": 11,
+    "zenodo_ids": 12,
+    "cellxgene_uuids": 6,
+    "community_dataset_registry_entries": 47,
+    "registry_breakdown": {
+      "hpap_and_overlapping": 11,
+      "independent_adult": 30,
+      "segregated_non_adult_non_primary_non_t1d_t2d": 6
+    }
+  },
+  "portal_access_note": "https://hpap.pmacs.upenn.edu/analysis, /explore/workflow, and /robots.txt return an Imperva Incapsula anti-bot JS stub (HTTP/2 200, 212 B). faryabiLab/hpap and faryabiLab/hpap-hub return HTTP 404. No access controls were bypassed. Methods are reconstructed from faryabiLab/hpap-public, official companion repositories, and local 00.dataset/ metadata.",
+  "privacy_boundary": "Controlled human WGS (dbGaP phs002465.v2.p1; local 00.dataset/02.WGS/ for HPAP-122, HPAP-173, HPAP-178, HPAP-188) and donor clinical PDFs (00.dataset/04.Clinical/hpap_pdfs/ and HPAP-* folders) are strictly local-only.",
+  "skills": [
+    {
+      "name": "pancreas-analysis-router",
+      "role": "entrypoint_router",
+      "path": "pancreas-analysis-router",
+      "entry_file": "pancreas-analysis-router/SKILL.md",
+      "modules_covered": [
+        "All 26 HPAP/PANC-DB modules (routing layer)",
+        "Universal rules: RRID citation, canonical ID normalization, same-donor vs independent-donor inference, local-only privacy boundary, V1.0.1-V4.1.1 release and revocation checklist"
+      ],
+      "primary_inputs": [
+        "Any HPAP/PANC-DB natural-language analysis query",
+        "HPAP donor ID lists (canonical or non-canonical)",
+        "Cross-modal study plans"
+      ],
+      "key_tools": [
+        "Routing matrix across 6 modality skills",
+        "Canonical HPAP-NNN ID normalization rules",
+        "V1.0.1-V4.1.1 release and revocation checklist"
+      ],
+      "scripts": [],
+      "references": [
+        "pancreas-analysis-router/references/release_history_and_revocations.md",
+        "pancreas-analysis-router/references/community_dataset_registry.md"
+      ],
+      "requires_local_privacy_boundary": true
+    },
+    {
+      "name": "pancreas-clinical-and-genetics",
+      "role": "modality_skill",
+      "path": "pancreas-clinical-and-genetics",
+      "entry_file": "pancreas-clinical-and-genetics/SKILL.md",
+      "modules_covered": [
+        "Module 1: Clinical Data Analysis (data_analysis.jpg)",
+        "Module 2: Ancestry & Genetic Risk Score / GRS (grs.jpg)",
+        "Module 26: Whole Genome Sequencing (WGS) / WES / HLA status"
+      ],
+      "primary_inputs": [
+        "00.dataset/04.Clinical/Donor_Summary_222.xlsx (14 sheets, 222 donors)",
+        "PancDB_metadata.zip/metadata/PancDB_Donors.xlsx (195 donors)",
+        "faryabiLab/hpap-public/genetic-risk-score/grs_ancestry_04092024.csv (n=156)",
+        "faryabiLab/hpap-public/genetic-risk-score/Data_Dictionary_TGD_GRS.pdf",
+        "Local 00.dataset/02.WGS/ (controlled access, dbGaP phs002465.v2.p1)"
+      ],
+      "key_tools": [
+        "TGD Lab GRS & ancestry pipeline (T1D-GRS2 67 SNPs; T2D-GRS 338 signals + 5 partitioned scores)",
+        "PanKbase/PanKbase-donor-summary",
+        "GRAF-pop (dbGaP reference)",
+        "audit_clinical_labels.py (stdlib Python)"
+      ],
+      "scripts": [
+        "pancreas-clinical-and-genetics/scripts/audit_clinical_labels.py"
+      ],
+      "references": [
+        "pancreas-clinical-and-genetics/references/schema_and_cutoffs.md",
+        "pancreas-clinical-and-genetics/references/community_literature_and_datasets.md"
+      ],
+      "requires_local_privacy_boundary": true
+    },
+    {
+      "name": "pancreas-islet-physiology",
+      "role": "modality_skill",
+      "path": "pancreas-islet-physiology",
+      "entry_file": "pancreas-islet-physiology/SKILL.md",
+      "modules_covered": [
+        "Module 3: Islet Function / Dynamic Perifusion (perifusion.jpg)",
+        "Module 10: Oxygen Consumption Rate (OCR)",
+        "Module 11: Intracellular Ca2+ Imaging & Hoshi Electrophysiology",
+        "Module 12: Whole-Cell Patch-Clamp & Patch-seq",
+        "Module 13: Islet Isolation, Quality, Viability & FACS Sorting"
+      ],
+      "primary_inputs": [
+        "00.dataset/05.Islet_Physiology/extracted/hpapdata/ (769 files, 187 donors)",
+        "UPenn Perifusion CSV (179 files)",
+        "Vanderbilt Perifusion XLSX (97 files) / HIPP_Report.xlsx",
+        "OCR XLSX (109 files)",
+        "Calcium Imaging XLSX + PDF (192 + 192 files, 82 donors)",
+        "PancDB_Patch-seq_patching_metadata_2023-12-22.xlsx (skip sequencing XLSX XML parse)",
+        "PancDB_sort-data_metadata_2022-06-15.xlsx"
+      ],
+      "key_tools": [
+        "faryabiLab/hpapdata-utils/calculate_perifusion/calc_and_csv_perifusion.R",
+        "PanKbase/functional_data_processing_pipeline (TracePipeline)",
+        "OxyLED / Oxyphor G3",
+        "AxioVision / Fura-2AM (340/380)",
+        "HEKA PatchMaster v1.2 / FitMaster v2x90.5",
+        "check_physiology_qc.py"
+      ],
+      "scripts": [
+        "pancreas-islet-physiology/scripts/check_physiology_qc.py"
+      ],
+      "references": [
+        "pancreas-islet-physiology/references/protocols_and_anomalies.md",
+        "pancreas-islet-physiology/references/community_literature_and_datasets.md"
+      ],
+      "requires_local_privacy_boundary": false
+    },
+    {
+      "name": "pancreas-single-cell-rna",
+      "role": "modality_skill",
+      "path": "pancreas-single-cell-rna",
+      "entry_file": "pancreas-single-cell-rna/SKILL.md",
+      "modules_covered": [
+        "Module 4: Islet scRNA-seq - CELLxGENE (cellXGene_RNA.jpg)",
+        "Module 5: Islet scRNA-seq - TooManyCells (toomanycells.jpg)",
+        "Module 17: Islet snMultiome (ATAC+RNA) & Stanford Smart-seq2 scRNA-seq",
+        "Module 18 (items 1-6): PanKbase downstream scRNA-seq, EasyDE, Easy_CM, PCA-Explorer"
+      ],
+      "primary_inputs": [
+        "00.dataset/01.ST_sc/pancreas_atlas_combined_raw_20251011.h5ad",
+        "00.dataset/01.ST_sc/sc_datasets/scRNA_seq_T1D_T2D_public_HPAP.h5ad",
+        "00.dataset/01.ST_sc/sc_datasets/sci_adv_2026/ (GSE273597)",
+        "10x Cell Ranger filtered_feature_bc_matrix / AnnData .h5ad",
+        "PancDB_scRNA-seq_metadata_2023-12-22.xlsx",
+        "PancDB_snMultiome(ATAC+RNA)_Islets_metadata_2024-12-31.xlsx",
+        "PancDB_Stanford_scRNASeq_metadata_2025-04-21.xlsx"
+      ],
+      "key_tools": [
+        "faryabiLab/HPAP-scRNA-seq-Workflow-2022 (Seurat, SCTransform, scDblFinder, scSorter)",
+        "Gaulton-Lab/HPAP-scRNA-seq (SoupX, Scrublet, DESeq2, Azimuth)",
+        "CELLxGENE (50,000-cell interactive DE cap)",
+        "faryabiLab/too-many-cells v3.0.0.0 (TF-IDF, modularity tree, TooManyPeaks)",
+        "PanKbase/EasyDE (DESeq2 + RUVSeq + apeglm + fGSEA)",
+        "PanKbase/Easy_CM",
+        "PanKbase/PanKbase-RNA-expression-PCA-Explorer",
+        "PanKbase/snRNAseq-NextFlow",
+        "PanKbase/PanKbase-scRNA-seq",
+        "cellranger 7.1.0 / 3.1.0, cellranger-arc-2.0.2, STAR + htseq (Ensembl 100)"
+      ],
+      "scripts": [],
+      "references": [
+        "pancreas-single-cell-rna/references/parameters_and_repos.md",
+        "pancreas-single-cell-rna/references/community_literature_and_datasets.md"
+      ],
+      "requires_local_privacy_boundary": false
+    },
+    {
+      "name": "pancreas-epigenomics",
+      "role": "modality_skill",
+      "path": "pancreas-epigenomics",
+      "entry_file": "pancreas-epigenomics/SKILL.md",
+      "modules_covered": [
+        "Module 8: Genome Browsing - WashU Epigenome Browser (genome_browser.jpg)",
+        "Module 14: Bulk RNA-seq (Whole Islet & Sorted Cells)",
+        "Module 15: Bulk ATAC-seq & Islet scATAC-seq",
+        "Module 16: DNA Methylome & Modifications (WGBS, EM-Seq, ONT)",
+        "Module 18 (item 7): PanKgraph-finemap-coloc (SuSiE/coloc)"
+      ],
+      "primary_inputs": [
+        "PancDB_RNA-seq_metadata_2026-07-16.xlsx",
+        "PancDB_Stanford_RNA-seq_metadata_2022-06-15.xlsx",
+        "PancDB_ATAC-seq_metadata_2022-06-15.xlsx",
+        "PancDB_Stanford_ATAC-seq_metadata_2022-06-15.xlsx",
+        "PancDB_scATAC-seq_metadata_2022-06-15.xlsx",
+        "faryabiLab/hpap-public/external_data/dna_modification.json",
+        "2025-12-09-manduchi.json (WGBS/EM-Seq)",
+        "2026-12-01-manduchi.json (ONT 5hmC/5mC/5hmC+5mC)"
+      ],
+      "key_tools": [
+        "faryabiLab/dockerize-workflows (TrimGalore 0.6.10, STAR 2.7.10b, bwa mem, Picard 3.1.0, samtools, bedtools 2.31.0, featureCounts 2.0.2, HOMER, MACS2)",
+        "MuSiC deconvolution QC (beta >= 70%, alpha >= 85%)",
+        "Bowtie2 -N 1 (bulk ATAC processed metadata)",
+        "STAR + RSEM (Stanford bulk RNA-seq)",
+        "PanKbase/HPAP-scATAC-seq (cellranger-atac-2.0.0, Seurat, Harmony, ChromVAR, JASPAR 2022)",
+        "faryabiLab/wugb-utils/make_wugb_json.py",
+        "PanKbase/PanKbase-UCSC-Genome-Track-Hubs",
+        "PanKbase/PanKgraph-finemap-coloc (SuSiE, coloc)"
+      ],
+      "scripts": [],
+      "references": [
+        "pancreas-epigenomics/references/wdl_and_tracks.md",
+        "pancreas-epigenomics/references/community_literature_and_datasets.md"
+      ],
+      "requires_local_privacy_boundary": false
+    },
+    {
+      "name": "pancreas-spatial-and-histology",
+      "role": "modality_skill",
+      "path": "pancreas-spatial-and-histology",
+      "entry_file": "pancreas-spatial-and-histology/SKILL.md",
+      "modules_covered": [
+        "Module 9: AI-Assisted H&E Histology - TissueLab (tissue_lab.jpg)",
+        "Module 19: CyTOF (Islet Suspension Mass Cytometry)",
+        "Module 20: Imaging Mass Cytometry (IMC) & AnnoSpat",
+        "Module 21: CODEX / PhenoCycler Multiplexed Imaging",
+        "Module 22: FFPE, OCT Cryosection & Islet-Embedding Histology"
+      ],
+      "primary_inputs": [
+        "00.dataset/03.IHC/HPAP173_178.pptx and HPAP188_122_OCT.pptx",
+        "Whole-slide SVS/TIFF/DICOM/iSyntax histology images",
+        "PancDB_CyTOF_metadata_2022-11-27.xlsx",
+        "PancDB_Imaging-mass-cytometry_metadata_2023-12-22.xlsx",
+        "PancDB_CODEX_metadata_2025-06-11.xlsx",
+        "faryabiLab/hpap-public/assets/IMC/ and assets/histology/"
+      ],
+      "key_tools": [
+        "zhihuanglab/TissueLab and TissueLab-SDK (arXiv:2509.20279)",
+        "Fluidigm Helios / Cytobank (CyTOF)",
+        "Fluidigm Hyperion / ImageJ (IMC)",
+        "faryabiLab/AnnoSpat v1.0.0 (ssKMeans, ELM)",
+        "PhenoCycler-Fusion (Akoya Biosciences, CODEX) / Pancreatlas",
+        "OpenSeadragon DZI viewer",
+        "faryabiLab/hpapdata-utils (rename_histology.py, rename_imc.py)"
+      ],
+      "scripts": [],
+      "references": [
+        "pancreas-spatial-and-histology/references/panels_and_spatial_annotation.md",
+        "pancreas-spatial-and-histology/references/community_literature_and_datasets.md"
+      ],
+      "requires_local_privacy_boundary": false
+    },
+    {
+      "name": "pancreas-immune-and-multiome",
+      "role": "modality_skill",
+      "path": "pancreas-immune-and-multiome",
+      "entry_file": "pancreas-immune-and-multiome/SKILL.md",
+      "modules_covered": [
+        "Module 6: Pancreatic Lymph Node (PLN) Multiome (cellXGene_lymph.jpg)",
+        "Module 7: Spleen Multiome (cellXGene_spleen.jpg)",
+        "Module 23: Flow Cytometry (4 Panels) & Tetramer Ag-Specific FACS",
+        "Module 24: Adaptive Immune Repertoire - BCR-seq (IgH) & TCR-seq (TRB)",
+        "Module 25: Immune Multimodal Single-Cell (CITE-seq, TEA-seq)"
+      ],
+      "primary_inputs": [
+        "PancDB_ScMultiome(ATAC+RNA)_Immune_metadata_2026-11-17.xlsx",
+        "4 Flow Cytometry / Tetramer XLSX files dated 2024-05-30",
+        "PancDB_BCRseq_metadata_2024-10-11.xlsx",
+        "PancDB_TCR-seq_metadata_2025-09-19.xlsx",
+        "PancDB_CITE-seq_metadata_2023-12-22.xlsx",
+        "PancDB_TEA-seq_metadata_2025-01-24.xlsx"
+      ],
+      "key_tools": [
+        "cellranger-arc-2.0.2 (GRCh38)",
+        "CELLxGENE (PLN >302,631 cells; Spleen >328,855 cells)",
+        "PanKbase/Multiome-Doublet-Detection-NextFlow (CellBender, DoubletFinder, demuxlet)",
+        "BD FACSDiva / FlowJo (BD LSRII, BD FACSymphony, Cytek Aurora from HPAP-129)",
+        "GLIPH (TCR-seq specificity clustering)",
+        "TotalSeq-A ADT + HTO hashing (CITE-seq)"
+      ],
+      "scripts": [],
+      "references": [
+        "pancreas-immune-and-multiome/references/panels_and_metadata_quirks.md",
+        "pancreas-immune-and-multiome/references/community_literature_and_datasets.md"
+      ],
+      "requires_local_privacy_boundary": false
+    }
+  ]
+}

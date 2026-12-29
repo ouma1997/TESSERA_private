@@ -54,17 +54,19 @@ A retained direction adds a coordinate to the peer's local space. The shared tab
 
 ## Local research setup
 
-The clinical and physiology adapters are active. Single-cell RNA, spatial, IHC and WGS adapters are placeholders. Real-data experiments require separately provisioned resources. Keep the snapshot, clinical documents, assay workbooks, skills bundle, model weights and generated evidence local.
+The [TESSERA pancreas skills](pancreas_analysis_skills/README.md) ship with both the source tree and the wheel. Search the seven skill bodies, fourteen references and five inventories offline with `python -m core.skills "Vanderbilt glucose perifusion"`. The two QC scripts require local assay and clinical inputs. The bundle contains method documentation and code only. Some examples have been masked and paths made portable. To resume an older run, select the original bundle with `TESSERA_SKILLS_DIR` so its content hash matches the recorded one.
+
+The clinical and physiology adapters are active. Single-cell RNA, spatial, IHC and WGS adapters are placeholders. Real-data experiments require separately provisioned resources. Keep the snapshot, clinical documents, assay workbooks, model weights and generated evidence local.
 
 | Environment variable | Purpose |
 |---|---|
 | `TESSERA_PROJECT_ROOT` | Local project containing `00.dataset/`. Defaults to the parent of this checkout. |
 | `TESSERA_SNAPSHOT_DB` | Read-only clinical and physiology SQLite snapshot. |
-| `TESSERA_SKILLS_DIR` | Root of the separate pancreas skills bundle containing `manifest.json`. |
+| `TESSERA_SKILLS_DIR` | Optional override for the bundled methods. Point it to a directory containing `manifest.json`. |
 | `PANCREAS_PORT` | Local OpenAI-compatible server port for the official model configured in [config.py](config.py). Defaults to 8003. |
 | `PANCREAS_OUT` | Parent output directory for the evaluation suite. |
 
-With the snapshot and skills available, omit `--demo` to run the ranking policy. Add `--llm` to enable local Qwen planning. The latter also requires original QC inputs. Run `bash reproduce.sh` for the full local benchmark, including raw-file audits, repeated splits, memory ablations and a frozen evaluation.
+With the snapshot available, omit `--demo` to run the ranking policy. Add `--llm` to enable local Qwen planning. The latter also requires original QC inputs. Run `bash reproduce.sh` for the full local benchmark, including raw-file audits, repeated splits, memory ablations and a frozen evaluation.
 
 The optional PanKgraph client sends requests to an external endpoint only when called. Restrict queries to public terms. Its field checks cannot detect all identifying information. Keep research traces, ledgers, plots and donor-level tables out of Git.
 

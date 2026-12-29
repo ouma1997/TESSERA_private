@@ -22,7 +22,7 @@ SNAPSHOT_DB = (
     .resolve()
 )
 SKILLS_DIR = (
-    Path(os.environ.get("TESSERA_SKILLS_DIR", PROJECT_ROOT / "pancreas_analysis_skills"))
+    Path(os.environ.get("TESSERA_SKILLS_DIR", SYSTEM_ROOT / "pancreas_analysis_skills"))
     .expanduser()
     .resolve()
 )
