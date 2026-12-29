@@ -8,6 +8,14 @@ TESSERA studies whether two agents can discover biological relationships by exch
 
 The title describes the research goal. This prototype learns interpretable linear projections between measurements. It has not established causal mechanisms or longitudinal disease progression.
 
+## Research plan
+
+The current prototype covers M1–M2. We want to test whether agents can learn a common biological concept, estimate it independently from each modality and transfer it to unseen donors. Each proposed coordinate must explain both why the concept exists and how a particular donor received a score.
+
+- [Architecture and evidence model · 中文](docs/architecture.zh.md) follows a coordinate back to its observations, analysis code, figures and competing interpretations.
+- [M3–M10 roadmap · 中文](docs/roadmap.zh.md) defines the experiments and criteria for advancing.
+- [M3 implementation brief](docs/m3-evidence.md) is the next contributor task. Start with one reproducible clinical–physiology analysis.
+
 ## Run an offline experiment
 
 Use Python 3.11 or later with SQLite FTS5. From the repository root, run

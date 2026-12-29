@@ -1,6 +1,6 @@
 # Pancreas System · Clinical × Physiology
 
-[返回 TESSERA](../README.md)
+[返回 TESSERA](../README.md) · [系统设计](architecture.zh.md) · [开发路线](roadmap.zh.md) · [M3 执行说明](m3-evidence.md)
 
 在仓库根目录运行下方命令。首次试用可先执行 `python research.py --demo --out runs/demo --steps 8 --freeze`，使用纯合成数据，不依赖真实队列或本地模型。
 
