@@ -1,4 +1,4 @@
-"""Tests for the minimal plugin-driven harness, bash sandbox, skills, search, and loaders."""
+"""Tests for the minimal plugin-driven harness, generic inputs, bash sandbox, skills, and search."""
 
 import json
 import tempfile
@@ -8,10 +8,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from core.harness import finish, recall, run
-from loaders.clinical import load_dataset
+from core.llm import LocalQwenClient, OpenAIClient, PrivacyEgressError, is_local_url, make_client
 from plugins.bash_sandbox import BashSandboxPlugin, execute
 from plugins.search import SearchPlugin, public_query
 from plugins.skills import SkillIndex, SkillsPlugin
+from run import prepare_inputs
 
 NOTE = dict(
     steps=["2"],
@@ -30,11 +31,36 @@ class HarnessTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
-    def test_synthetic_has_no_identifier(self):
-        data, _ = load_dataset(real=False)
+    def test_synthetic_fixture_has_no_identifier(self):
+        data, mounts, _ = prepare_inputs([], debug_fixture=True)
+        self.assertIsNotNone(data)
+        self.assertEqual(mounts, {})
         self.assertNotIn(b"SYN-", data)
         self.assertNotIn(b"donor_id", data)
         self.assertEqual(len(data.splitlines()[0].split(b",")), 8)
+
+    def test_generic_csv_split_and_drop_cols_and_multi_mount(self):
+        csv_p = self.root / "cohort.csv"
+        csv_p.write_text("donor_id,x,label\nD1,1.0,A\nD2,2.0,B\nD3,3.0,A\n")
+        split_p = self.root / "split.json"
+        split_p.write_text(json.dumps({"discovery": ["D1", "D2"], "test": ["D3"]}))
+        data, mounts, _ = prepare_inputs(
+            [csv_p], split_file=split_p, split_key="discovery", drop_cols=["label"]
+        )
+        self.assertEqual(mounts, {})
+        text = data.decode()
+        self.assertNotIn("D3", text)
+        self.assertNotIn("donor_id", text)
+        self.assertNotIn("label", text)
+        self.assertEqual(len(text.splitlines()), 3)  # header + 2 discovery rows
+
+        # Multi-file / arbitrary-format read-only mounts
+        other = self.root / "assay.bin"
+        other.write_bytes(b"binary-content")
+        data2, mounts2, desc2 = prepare_inputs([csv_p, other])
+        self.assertIsNone(data2)
+        self.assertEqual(set(mounts2), {"cohort.csv", "assay.bin"})
+        self.assertIn("/data/assay.bin", desc2)
 
     def test_citations_require_console_and_plot(self):
         (self.root / "console.txt").write_text("n=2\n")
@@ -69,20 +95,52 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             public_query(["HPAP-001"])
 
+    def test_local_qwen_and_openai_clients_inherit_base(self):
+        self.assertTrue(is_local_url("http://127.0.0.1:8003/v1"))
+        self.assertTrue(is_local_url("http://localhost:11434/v1"))
+        self.assertFalse(is_local_url("https://api.openai.com/v1"))
+
+        # LocalQwenClient refuses remote URLs and includes Qwen chat_template_kwargs.
+        with self.assertRaises(ValueError):
+            LocalQwenClient("https://api.openai.com/v1", "qwen4-35b-a3b-official")
+        local_c = make_client("http://127.0.0.1:8003/v1", "qwen4-35b-a3b-official")
+        self.assertIsInstance(local_c, LocalQwenClient)
+        p_loc = local_c._build_payload([{"role": "user", "content": "hi"}], 0.0, 256)
+        self.assertIn("chat_template_kwargs", p_loc)
+        self.assertEqual(p_loc["max_tokens"], 256)
+        self.assertNotIn("Authorization", local_c._headers())
+
+        # OpenAIClient omits chat_template_kwargs, uses Bearer auth, and enforces remote privacy.
+        rem_blocked = make_client("https://api.openai.com/v1", "gpt-4o", api_key="sk-test", allow_remote=False)
+        self.assertIsInstance(rem_blocked, OpenAIClient)
+        with self.assertRaises(PrivacyEgressError):
+            rem_blocked.chat([{"role": "user", "content": "hi"}])
+
+        rem_ok = OpenAIClient("gpt-5", api_key="sk-test", allow_remote=True)
+        self.assertEqual(rem_ok._headers()["Authorization"], "Bearer sk-test")
+        p_rem = rem_ok._build_payload([{"role": "user", "content": "hi"}], 0.0, 512)
+        self.assertNotIn("chat_template_kwargs", p_rem)
+        self.assertEqual(p_rem["max_completion_tokens"], 512)
+        with self.assertRaises(PrivacyEgressError):
+            rem_ok.chat([{"role": "user", "content": 'path "hpap_pdfs" leaked'}])
+
     @unittest.skipUnless(Path("/usr/bin/bwrap").exists(), "Linux bubblewrap required")
-    def test_bash_isolation_debug_image_and_restart(self):
+    def test_bash_isolation_generic_mount_image_and_restart(self):
         trial = self.root / "first"
+        extra_file = self.root / "meta.txt"
+        extra_file.write_text("hello_mount\n")
         script = """test ! -e /home && test ! -e /mnt
-head -n 1 /data.csv > /dev/null
+grep -q hello_mount /data/meta.txt
 python - <<'PY'
 import socket
 assert not socket.if_nameindex()[1:]
-try:
-    open('/data.csv', 'w')
-except OSError:
-    pass
-else:
-    raise AssertionError('writable data')
+for target in ('/data.csv', '/data/meta.txt'):
+    try:
+        open(target, 'w')
+    except OSError:
+        pass
+    else:
+        raise AssertionError('writable ' + target)
 import pandas as pd
 import matplotlib.pyplot as plt
 data = pd.read_csv('/data.csv')
@@ -110,6 +168,7 @@ PY
             "test",
             trial,
             plugins=[BashSandboxPlugin()],
+            mounts={"meta.txt": extra_file},
             starter="```bash\nfalse\n```",
             budget=3,
         )

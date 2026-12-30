@@ -11,7 +11,8 @@ from typing import Any, Protocol
 class RunContext:
     step: int
     out_dir: Path
-    data: bytes
+    data: bytes | None = None
+    mounts: dict[str, Path] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

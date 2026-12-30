@@ -135,19 +135,34 @@ def _europe(query: str, limit: int, warnings: list[str]):
 
 
 def _skills_lit(query: str, limit: int, index: SkillIndex):
-    paths = ["_literature/clinical_grs_and_physiology_lit.md"]
+    paths = index.literature_paths or None
     count = 0
     for hit in index.search(query, paths=paths, limit=100):
         row = hit["text"].strip("|").split("|")
-        if len(row) < 10:
+        if len(row) < 6:
             continue
-        doi = row[3].strip(" `")
-        if not doi.startswith("10."):
+        doi = ""
+        pmid = ""
+        pmcid = ""
+        for cell in row:
+            c = cell.strip(" `")
+            if not doi:
+                m_doi = re.search(r"10\.\d{4,9}/[^\s`|,)]+", c)
+                if m_doi:
+                    doi = m_doi.group(0)
+            if not pmid:
+                m_pm = re.search(r"PMID[:\s]*(\d+)", c)
+                if m_pm:
+                    pmid = m_pm.group(1)
+            if not pmcid:
+                m_pmc = re.search(r"PMC\d+", c)
+                if m_pmc:
+                    pmcid = m_pmc.group(0)
+        if not (doi or pmid or pmcid):
             continue
-        ids = re.search(r"PMID:(\d+)", row[4])
-        pmc = re.search(r"PMC\d+", row[4])
         key = f"{hit['path']}#L{hit['line']}"
-        yield _paper("skills", " ".join(s.strip(" `*") for s in row[:3]), doi, ids[1] if ids else "", pmc[0] if pmc else "", {key: hit["text"]})
+        title = " ".join(s.strip(" `*") for s in row[:3])
+        yield _paper("skills", title, doi, pmid, pmcid, {key: hit["text"]})
         count += 1
         if count >= limit:
             break

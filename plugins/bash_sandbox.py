@@ -1,4 +1,4 @@
-"""Plugin: isolated Linux Bubblewrap bash sandbox (with Python + standard CLI tools)."""
+"""Plugin: isolated Linux Bubblewrap bash sandbox mounting any read-only inputs."""
 
 from __future__ import annotations
 
@@ -13,19 +13,35 @@ from PIL import Image
 from plugins import PluginResult, RunContext
 
 
-def execute(script_body: str, data: bytes, out: Path, timeout: int = 25) -> int:
+def execute(
+    script_body: str,
+    data: bytes | None,
+    out: Path,
+    *,
+    mounts: dict[str, Path] | None = None,
+    timeout: int = 25,
+) -> int:
     """Run one bash script in a disposable Bubblewrap sandbox. No host fallback."""
     out.mkdir(mode=0o700)
     script = out / "script.sh"
     script.write_text(script_body, encoding="utf-8")
-    prefix = Path(sys.base_prefix)
+    prefix = Path(sys.prefix).resolve()
+    base_prefix = Path(sys.base_prefix).resolve()
     py_exe = Path(sys.executable).resolve()
     with TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        table = tmp_path / "data.csv"
         work = tmp_path / "work"
         work.mkdir(mode=0o700)
-        table.write_bytes(data)
+        bind_args: list[str] = []
+        if base_prefix != prefix:
+            bind_args.extend(["--ro-bind", str(base_prefix / "lib"), str(base_prefix / "lib")])
+        if data is not None:
+            table = tmp_path / "data.csv"
+            table.write_bytes(data)
+            bind_args.extend(["--ro-bind", str(table), "/data.csv"])
+        for rel_name, host_path in sorted((mounts or {}).items()):
+            clean = Path(rel_name).name
+            bind_args.extend(["--ro-bind", str(Path(host_path).resolve()), f"/data/{clean}"])
         cmd = [
             "/usr/bin/bwrap",
             "--unshare-user",
@@ -49,7 +65,7 @@ def execute(script_body: str, data: bytes, out: Path, timeout: int = 25) -> int:
             "--proc", "/proc",
             "--size", "67108864",
             "--tmpfs", "/tmp",
-            "--ro-bind", str(table), "/data.csv",
+            *bind_args,
             "--ro-bind", str(script), "/script.sh",
             "--bind", str(work), "/work",
             "--remount-ro", "/",
@@ -104,10 +120,10 @@ def execute(script_body: str, data: bytes, out: Path, timeout: int = 25) -> int:
 class BashSandboxPlugin:
     name = "bash"
     prompt_hint = (
-        "Run a fresh isolated bash script (no network, read-only /data.csv, writable cwd /work). "
-        "Standard CLI tools and `python` (pandas, numpy, scipy, sklearn, matplotlib) are on PATH. "
-        "Use fixed seeds. Print concise aggregate results with n and uncertainty; never print "
-        "individual records. Save a legible chart to plot.png in the current directory."
+        "Run a fresh isolated bash script (no network, read-only inputs at /data.csv and/or /data/, "
+        "writable cwd /work). Standard CLI tools and `python` (pandas, numpy, scipy, sklearn, "
+        "matplotlib) are on PATH. Use fixed seeds. Print concise aggregate results with n and "
+        "uncertainty; never print individual records. Save a legible chart to plot.png in /work."
     )
 
     def __init__(self, timeout: int = 25) -> None:
@@ -115,7 +131,7 @@ class BashSandboxPlugin:
 
     def run(self, body: str, ctx: RunContext) -> PluginResult:
         folder = ctx.out_dir / f"step-{ctx.step}"
-        status = execute(body, ctx.data, folder, timeout=self.timeout)
+        status = execute(body, ctx.data, folder, mounts=ctx.mounts, timeout=self.timeout)
         log = (folder / "console.txt").read_text(errors="replace")
         if len(log) > 4000:
             log = log[:1800] + "\n[... trimmed ...]\n" + log[-2000:]

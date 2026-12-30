@@ -22,14 +22,23 @@ SNAPSHOT_DB = (
     .resolve()
 )
 SKILLS_DIR = (
-    Path(os.environ.get("TESSERA_SKILLS_DIR", SYSTEM_ROOT / "pancreas_analysis_skills"))
+    Path(os.environ.get("TESSERA_SKILLS_DIR", SYSTEM_ROOT / "skills"))
     .expanduser()
     .resolve()
 )
 
-# Local single-GPU official (non-uncensored) Qwen4 model from seppia/models.ini
-LLM_BASE_URL = f"http://127.0.0.1:{int(os.environ.get('PANCREAS_PORT', '8003'))}/v1"
-LLM_MODEL = "qwen4-35b-a3b-official-ud-iq4_xs"
+# OpenAI-compatible LLM endpoint (defaults to local loopback Qwen4 on PANCREAS_PORT)
+LLM_BASE_URL = (
+    os.environ.get("TESSERA_BASE_URL")
+    or os.environ.get("OPENAI_BASE_URL")
+    or f"http://127.0.0.1:{int(os.environ.get('PANCREAS_PORT', '8003'))}/v1"
+)
+LLM_MODEL = (
+    os.environ.get("TESSERA_MODEL")
+    or os.environ.get("OPENAI_MODEL")
+    or "qwen4-35b-a3b-official-ud-iq4_xs"
+)
+LLM_API_KEY = os.environ.get("TESSERA_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
 LLM_TEMPERATURE = 0.2
 LLM_MAX_TOKENS = 2048
 

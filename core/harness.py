@@ -93,13 +93,32 @@ def finish(raw: str, successful: dict[int, Path]) -> dict[str, Any]:
     return {k: note[k] for k in (*fields, "steps")}
 
 
+def fingerprint_inputs(data: bytes | None, mounts: dict[str, Path] | None = None) -> str:
+    """Deterministic SHA-256 fingerprint across inline bytes and any mounted read-only inputs."""
+    h = hashlib.sha256()
+    if data is not None:
+        h.update(b"data.csv\0")
+        h.update(hashlib.sha256(data).digest())
+    for name, path in sorted((mounts or {}).items()):
+        p = Path(path).resolve()
+        h.update(f"mount:{name}\0".encode("utf-8"))
+        if p.is_file():
+            h.update(sha256_file(p).encode("ascii"))
+        elif p.is_dir():
+            for child in sorted(f for f in p.rglob("*") if f.is_file()):
+                h.update(child.relative_to(p).as_posix().encode("utf-8"))
+                h.update(sha256_file(child).encode("ascii"))
+    return h.hexdigest()
+
+
 def run(
     client: Any,
-    data: bytes,
+    data: bytes | None,
     task: str,
     out: Path,
     *,
     plugins: list[Plugin],
+    mounts: dict[str, Path] | None = None,
     previous: Path | None = None,
     budget: int = 7,
     starter: str | None = None,
@@ -108,7 +127,12 @@ def run(
     registry = {p.name: p for p in plugins}
     if len(registry) != len(plugins):
         raise ValueError("Duplicate plugin names")
-    digest = hashlib.sha256(data).hexdigest()
+    mounts = dict(mounts or {})
+    digest = (
+        hashlib.sha256(data).hexdigest()
+        if (data is not None and not mounts)
+        else fingerprint_inputs(data, mounts)
+    )
     prior = recall(previous, digest)
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
 
@@ -125,6 +149,7 @@ def run(
             input_sha256=digest,
             model=client.model,
             plugins=list(registry),
+            mounts=sorted(mounts),
             prior=prior,
             task=task,
             budget=budget,
@@ -172,7 +197,7 @@ def run(
                     )
                     return note
                 plugin = registry[action]
-                ctx = RunContext(step=step, out_dir=out, data=data)
+                ctx = RunContext(step=step, out_dir=out, data=data, mounts=mounts)
                 try:
                     res = plugin.run(body, ctx)
                     obs = res.observation

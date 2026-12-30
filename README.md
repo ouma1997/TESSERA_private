@@ -46,13 +46,12 @@ The vision above is the long-term research target. This repository starts from a
 
 ### Repository Layout
 
-- `core/llm.py` — local OpenAI-compatible client (loopback Qwen4) with outbound privacy guards.
+- `core/llm.py` — `BaseChatClient` with two explicit subclasses: `LocalQwenClient` (loopback-only local Qwen/Seppia with `enable_thinking: False`) and `OpenAIClient` (OpenAI / remote OpenAI-compatible endpoints with Bearer auth and outbound privacy guards).
 - `core/harness.py` — minimal DeepSeek-style agent loop speaking only the `Plugin` interface (`name`, `prompt_hint`, `run`).
-- `plugins/bash_sandbox.py` — Linux Bubblewrap isolated bash + Python execution (no network, read-only `/data.csv`, resource limits, validated `plot.png` visual feedback).
-- `plugins/skills.py` — lookup for `research_skills/` (4 general research methods) and `pancreas_analysis_skills/` (domain QC, protocols, and references).
-- `plugins/search.py` — curated public-vocabulary literature search (local bibliography by default; optional `--online` via Paperclip and Europe PMC, blocking free-text or donor-ID egress).
-- `loaders/` — read-only clinical and islet physiology dataset loaders (UPenn and Vanderbilt perifusion kept center-separated; donor discovery/validation/test splits verified before loading).
-- `run.py` — CLI entry point.
+- `plugins/bash_sandbox.py` — Linux Bubblewrap isolated bash + Python execution mounting any read-only inputs (`/data.csv` and/or `/data/*`), with resource limits and validated `plot.png` visual feedback.
+- `plugins/skills.py` — unified progressive-disclosure lookup over `skills/research/` (4 general research methods) and `skills/pancreas/` (7 pancreas domain skills, QC scripts, references, and inventories).
+- `plugins/search.py` — curated public-vocabulary literature search (all 3 local pancreas literature inventories by default; optional `--online` via Paperclip and Europe PMC, blocking free-text or donor-ID egress).
+- `run.py` — generic CLI entry point accepting any `--input <file|dir>` (CSV, TSV, SQLite, H5AD, images, directories) with optional `--split` and `--drop-cols` hygiene.
 
 ### Privacy and Verification Rules
 
@@ -62,15 +61,36 @@ The vision above is the long-term research target. This repository starts from a
 
 ---
 
+## Environment & Dependencies
+
+TESSERA uses its dedicated `tessera` conda environment (Python 3.12). Both the host runner and the isolated Bubblewrap bash sandbox execute using the active environment's Python and libraries.
+
+- **Python dependencies**: declared in [pyproject.toml](pyproject.toml), pinned in [requirements.txt](requirements.txt), and reproducible via [environment.yml](environment.yml).
+  - Core: `numpy`, `pandas`, `scipy`, `scikit-learn`, `matplotlib`, `pillow`.
+  - Omics/stats (available inside sandbox): `anndata`, `scanpy`, `h5py`, `statsmodels`, `seaborn`, `umap-learn`.
+- **Linux system binaries** (required for `BashSandboxPlugin`): `/usr/bin/bwrap` (Bubblewrap >= 0.9), `/usr/bin/prlimit`, `/usr/bin/bash`.
+- **Optional external tools**: `paperclip` CLI (only when running `SearchPlugin` with `--online`) and a local loopback OpenAI-compatible vision model on `PANCREAS_PORT` (default `8003`).
+
+### Setup
+
+```bash
+# Recreate from scratch (if needed)
+conda env create -f environment.yml
+conda activate tessera
+pip install --no-build-isolation --no-deps -e .
+```
+
 ## Quick Start
 
 ```bash
+conda activate tessera
 python -B -m unittest discover -s tests -v
 
 # Start local loopback vision model on PANCREAS_PORT (e.g., 18003), then:
 export PANCREAS_PORT=18003
 python -B run.py demo-01 --debug-fixture --skills --search
-python -B run.py clin-01 --local-data --skills --search
+python -B run.py exp-01 --input /path/to/any_table.csv --split runs/m3/local/partition.json --modality clinical --skills --search
+python -B run.py exp-02 --input /path/to/modality_a.h5ad --input /path/to/modality_b.csv --skills --search
 ```
 
 Licensed under the [Apache 2.0 License](LICENSE).

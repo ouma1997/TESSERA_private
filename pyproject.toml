@@ -1,9 +1,26 @@
 [project]
 name = "tessera-pancreas"
-version = "0.3.0"
+version = "0.3.2"
 description = "TESSERA plugin-driven research agent harness."
 requires-python = ">=3.11"
-dependencies = ["numpy", "pandas", "scipy", "scikit-learn", "matplotlib"]
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "scipy>=1.14",
+    "scikit-learn>=1.5",
+    "matplotlib>=3.9",
+    "pillow>=10.0",
+]
+
+[project.optional-dependencies]
+omics = [
+    "anndata>=0.11",
+    "scanpy>=1.10",
+    "h5py>=3.11",
+    "statsmodels>=0.14",
+    "seaborn>=0.13",
+    "umap-learn>=0.5",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -14,15 +31,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["core", "plugins", "loaders", "pancreas_analysis_skills", "research_skills"]
+packages = ["core", "plugins"]
 py-modules = ["config", "run"]
-
-[tool.setuptools.package-data]
-research_skills = ["*/SKILL.md"]
-pancreas_analysis_skills = [
-    "README.md", "manifest.json", "_inventory/*.md", "_literature/*.md",
-    "pancreas-*/SKILL.md", "pancreas-*/references/*.md", "pancreas-*/scripts/*.py",
-]
 
 [tool.ruff]
 line-length = 100
