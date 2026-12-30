@@ -1,1 +1,1 @@
-"""Core M1 primitives: schema, bi-temporal ledger, donor splits, skills, LLM client."""
+"""Minimal TESSERA kernel: local LLM client and plugin-driven harness loop."""

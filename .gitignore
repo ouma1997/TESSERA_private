@@ -1,4 +1,5 @@
 # Local cohorts, derived artifacts, logs and agent memory
+/archive/
 /runs/
 /data/
 /00.dataset/
