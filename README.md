@@ -1,22 +1,76 @@
 # TESSERA
 
-Minimal plugin-driven DeepSeek-style agent harness for local scientific exploration.
+**Can modality-specific AI agents develop a shared biological language through communication and continuous learning, ultimately forming an explainable representation of human disease?**
 
-## Layout
+TESSERA is a research project in human pancreas biology and diabetes (ND, AAb+, T1D, T2D). It builds toward a multi-agent system where each agent studies one biological modality, evolves its own memory and numerical representation, communicates across modalities, and refines explainable biological concepts over time.
 
-- `core/llm.py` — local OpenAI-compatible Qwen4 client with privacy egress guard.
-- `core/harness.py` — agent loop speaking only the `Plugin` interface (`name`, `prompt_hint`, `run`).
-- `plugins/bash_sandbox.py` — Bubblewrap isolated bash + Python execution + `plot.png` return.
-- `plugins/skills.py` — lookup for `research_skills/` and `pancreas_analysis_skills/`.
-- `plugins/search.py` — curated public-term literature search (local bibliography + optional `--online`).
-- `loaders/` — read-only clinical and physiology dataset loaders.
+---
+
+## Scientific Vision
+
+Paired human donor datasets span distinct biological scales: clinical phenotype, islet physiology (dynamic perifusion, Ca2+, OCR), single-cell RNA-seq, spatial transcriptomics, IHC histology, and whole-genome sequencing, alongside community cohorts (HPAP, nPOD, HumanIslets). Each modality observes only part of the underlying disease state.
+
+TESSERA is built around four principles:
+
+1. **Modality-specific agents with dual capability**
+   Each agent combines symbolic scientific reasoning (hypotheses, domain skills, literature, code execution) with its own numerical representation space (`z_shared` and `z_private`) across donor, region, islet, and cell scales.
+
+2. **Three levels of agent-to-agent communication**
+   - *Semantic*: hypotheses, questions, and competing explanations.
+   - *Evidence*: reproducible statistics, code, figures, and sample scopes that another agent can independently verify or refute.
+   - *Representation*: shared entities, local neighborhoods, outliers, and latent directions exchanged across distinct numerical spaces.
+
+3. **Hybrid biological language evolution**
+   Representations keep interpreted concepts (`c_1, ..., c_K`) separate from unexplained latent variation (`u_1, ..., u_M`). Cross-modal disagreement is treated as a signal for discovery rather than noise to erase. When evidence conflicts (for example, transcript detection vs. protein staining vs. secretory function), agents split, revise, or reject concepts instead of forcing alignment.
+
+4. **Evolving scientific memory and explainable disease modeling**
+   Memory tracks three distinct layers: verified observations, revisable scientific beliefs (including failures and counterevidence), and procedural skills. Every concept dimension in the shared disease space must remain traceable to data provenance, code, uncertainty, and competing explanations. Semantic text similarity, biological state similarity, and belief state are evaluated separately.
+
+```text
+Modality Agents (Clinical · Physiology · scRNA · Spatial · IHC · WGS)
+        │  semantic · evidence · numerical communication
+        ▼
+Evolving Scientific Memory (observations · beliefs & failures · skills)
+        │  concept proposal · challenge · split / revise / reject
+        ▼
+Shared Biological Language & Explainable Disease Space  z = [c_1..c_K, u_1..u_M]
+        │  unexplained variation & cross-modal discrepancies
+        └───────────────────────► next investigation
+```
+
+---
+
+## Current Implementation (Minimal Plugin Base)
+
+The vision above is the long-term research target. This repository starts from a minimal, auditable foundation built on an **"everything is a plugin"** design, so new capabilities (memory evolution, local numerical models, additional modalities, inter-agent messaging) can be added one plugin at a time and tested independently.
+
+### Repository Layout
+
+- `core/llm.py` — local OpenAI-compatible client (loopback Qwen4) with outbound privacy guards.
+- `core/harness.py` — minimal DeepSeek-style agent loop speaking only the `Plugin` interface (`name`, `prompt_hint`, `run`).
+- `plugins/bash_sandbox.py` — Linux Bubblewrap isolated bash + Python execution (no network, read-only `/data.csv`, resource limits, validated `plot.png` visual feedback).
+- `plugins/skills.py` — lookup for `research_skills/` (4 general research methods) and `pancreas_analysis_skills/` (domain QC, protocols, and references).
+- `plugins/search.py` — curated public-vocabulary literature search (local bibliography by default; optional `--online` via Paperclip and Europe PMC, blocking free-text or donor-ID egress).
+- `loaders/` — read-only clinical and islet physiology dataset loaders (UPenn and Vanderbilt perifusion kept center-separated; donor discovery/validation/test splits verified before loading).
 - `run.py` — CLI entry point.
 
-## Run
+### Privacy and Verification Rules
+
+- Keep raw donor snapshots, clinical traces, plots, and donor-level outputs local (`~/.local/state/tessera/`); never commit private outputs to Git.
+- Never leak diagnosis/autoantibody labels or held-out validation/test donors into unsupervised discovery or memory.
+- Evaluate every new plugin against explicit controls (baseline models, donor-level splits, and falsification checks).
+
+---
+
+## Quick Start
 
 ```bash
 python -B -m unittest discover -s tests -v
+
+# Start local loopback vision model on PANCREAS_PORT (e.g., 18003), then:
 export PANCREAS_PORT=18003
 python -B run.py demo-01 --debug-fixture --skills --search
 python -B run.py clin-01 --local-data --skills --search
 ```
+
+Licensed under the [Apache 2.0 License](LICENSE).
