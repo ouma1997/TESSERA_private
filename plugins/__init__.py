@@ -1,4 +1,4 @@
-"""Minimal Plugin protocol: everything the agent can call is a Plugin."""
+"""Plugin interface for agent tools."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Central paths and local single-GPU official Qwen4 configuration."""
+"""Project paths and model configuration."""
 
 from __future__ import annotations
 

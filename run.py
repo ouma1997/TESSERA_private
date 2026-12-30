@@ -1,9 +1,4 @@
-"""Generic CLI runner for the plugin-driven DeepSeek-style agent harness.
-
-Works with any dataset: pass one or more `--input <file|dir>` paths (CSV, TSV, SQLite,
-H5AD, images, directories), optional tabular `--split` / `--drop-cols` hygiene, or
-`--debug-fixture` for an offline synthetic CSV. No modality-specific loader code.
-"""
+"""CLI entry point for running an exploration episode."""
 
 from __future__ import annotations
 

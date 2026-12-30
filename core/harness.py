@@ -1,5 +1,3 @@
-"""Minimal DeepSeek-harness-style agent loop. Everything is a Plugin."""
-
 from __future__ import annotations
 
 import hashlib

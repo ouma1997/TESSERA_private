@@ -1,4 +1,4 @@
-"""Plugin: unified progressive-disclosure registry for skills/research and skills/pancreas."""
+"""Skill lookup and search over skills/."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tests for unified skills/ discovery, loading, reference reading, and search."""
+"""Unit tests for skills indexing and search."""
 
 import unittest
 from pathlib import Path

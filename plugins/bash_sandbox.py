@@ -1,4 +1,4 @@
-"""Plugin: isolated Linux Bubblewrap bash sandbox mounting any read-only inputs."""
+"""Bubblewrap-isolated bash execution plugin."""
 
 from __future__ import annotations
 

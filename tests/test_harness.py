@@ -1,4 +1,4 @@
-"""Tests for the minimal plugin-driven harness, generic inputs, bash sandbox, skills, and search."""
+"""Unit tests for harness, chat clients, generic inputs, and plugins."""
 
 import json
 import tempfile

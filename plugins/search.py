@@ -1,4 +1,4 @@
-"""Plugin: curated public-term literature search (local bibliography + optional online)."""
+"""Curated public-term literature search plugin."""
 
 from __future__ import annotations
 
