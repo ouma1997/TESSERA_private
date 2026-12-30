@@ -47,7 +47,8 @@ The vision above is the long-term research target. This repository starts from a
 ### Repository Layout
 
 - `core/llm.py` — `BaseChatClient` with two explicit subclasses: `LocalQwenClient` (loopback-only local Qwen/Seppia with `enable_thinking: False`) and `OpenAIClient` (OpenAI / remote OpenAI-compatible endpoints with Bearer auth and outbound privacy guards).
-- `core/harness.py` — minimal DeepSeek-style agent loop speaking only the `Plugin` interface (`name`, `prompt_hint`, `run`).
+- `core/harness.py` — agent loop that dispatches tool calls and manages episode boundaries.
+- `plugins/memory/` — host-managed episode memory. With `--previous`, the host checks the previous run’s input fingerprint and cited files, then includes up to three prior notes in the prompt. Successful runs save a validated note to `memory.json`.
 - `plugins/bash_sandbox.py` — Linux Bubblewrap isolated bash + Python execution mounting any read-only inputs (`/data.csv` and/or `/data/*`), with resource limits and validated `plot.png` visual feedback.
 - `plugins/skills.py` — unified progressive-disclosure lookup over `skills/research/` (4 general research methods) and `skills/pancreas/` (7 pancreas domain skills, QC scripts, references, and inventories).
 - `plugins/search.py` — general biomedical literature search (local `skills/pancreas/_literature/` by default; optional `--online` via Paperclip and Europe PMC, with outbound filtering against donor IDs, floats, paths, and PHI).
