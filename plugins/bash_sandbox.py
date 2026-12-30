@@ -19,6 +19,7 @@ def execute(
     out: Path,
     *,
     mounts: dict[str, Path] | None = None,
+    work: Path | None = None,
     timeout: int = 25,
 ) -> int:
     """Run one bash script in a disposable Bubblewrap sandbox. No host fallback."""
@@ -30,8 +31,13 @@ def execute(
     py_exe = Path(sys.executable).resolve()
     with TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        work = tmp_path / "work"
-        work.mkdir(mode=0o700)
+        if work is None:
+            work = tmp_path / "work"
+            work.mkdir(mode=0o700)
+        # plot.png is a per-step output. Never credit an earlier plot to a new step.
+        plot = work / "plot.png"
+        if plot.is_symlink() or not plot.is_dir():
+            plot.unlink(missing_ok=True)
         bind_args: list[str] = []
         if base_prefix != prefix:
             bind_args.extend(["--ro-bind", str(base_prefix / "lib"), str(base_prefix / "lib")])
@@ -102,8 +108,7 @@ def execute(
             except subprocess.TimeoutExpired:
                 status = 124
                 stream.write(b"\nTime limit exceeded.\n")
-        plot = work / "plot.png"
-        if not status and plot.is_file() and plot.stat().st_size:
+        if not status and not plot.is_symlink() and plot.is_file() and plot.stat().st_size:
             try:
                 with Image.open(plot, formats=["PNG"]) as img:
                     if img.width * img.height > 8_000_000:
@@ -121,7 +126,9 @@ class BashSandboxPlugin:
     name = "bash"
     prompt_hint = (
         "Run a fresh isolated bash script (no network, read-only inputs at /data.csv and/or /data/, "
-        "writable cwd /work). Standard CLI tools and `python` (pandas, numpy, scipy, sklearn, "
+        "writable cwd /work). Files in /work persist across steps and are copied on --previous. "
+        "Only plot.png is cleared before each step. Standard CLI tools and `python` "
+        "(pandas, numpy, scipy, sklearn, "
         "matplotlib) are on PATH. Use fixed seeds. Print concise aggregate results with n and "
         "uncertainty; never print individual records. Save a legible chart to plot.png in /work."
     )
@@ -131,7 +138,9 @@ class BashSandboxPlugin:
 
     def run(self, body: str, ctx: RunContext) -> PluginResult:
         folder = ctx.out_dir / f"step-{ctx.step}"
-        status = execute(body, ctx.data, folder, mounts=ctx.mounts, timeout=self.timeout)
+        status = execute(
+            body, ctx.data, folder, mounts=ctx.mounts, work=ctx.out_dir / "work", timeout=self.timeout
+        )
         log = (folder / "console.txt").read_text(errors="replace")
         if len(log) > 4000:
             log = log[:1800] + "\n[... trimmed ...]\n" + log[-2000:]

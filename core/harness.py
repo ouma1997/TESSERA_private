@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from core.artifacts import save_json, sha256_file
-from plugins import Plugin, RunContext, memory
+from plugins import Plugin, RunContext, memory, workspace
 
 BASE_SYSTEM = """You are a local exploratory data scientist. Choose the question, method and next action.
 Respond with one short public decision sentence, then exactly one fenced block for a tool below,
@@ -71,6 +71,7 @@ def run(
     prior = memory.recall(previous, digest)
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
 
+    workspace.prepare(out, previous)
     hints = "\n".join(f"- ```{p.name}```: {p.prompt_hint}" for p in plugins)
     system = BASE_SYSTEM + ("\n\nAvailable tools:\n" + hints if hints else "")
     request = task + "\nPrevious episodes:\n" + json.dumps(prior, ensure_ascii=False)
