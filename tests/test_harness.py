@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 from core.harness import finish, recall, run
 from core.llm import LocalQwenClient, OpenAIClient, PrivacyEgressError, is_local_url, make_client
 from plugins.bash_sandbox import BashSandboxPlugin, execute
-from plugins.search import SearchPlugin, public_query
+from plugins.search import SearchPlugin, sanitize_query
 from plugins.skills import SkillIndex, SkillsPlugin
 from run import prepare_inputs
 
@@ -90,10 +90,12 @@ class HarnessTests(unittest.TestCase):
             execute("echo hi", b"x", self.root / "trial")
         mocked.assert_called_once()
 
-    def test_public_query_rejects_free_text(self):
-        self.assertEqual(public_query(["insulin", "perifusion"]), "human islets insulin secretion perifusion")
-        with self.assertRaises(ValueError):
-            public_query(["HPAP-001"])
+    def test_search_query_sanitizer_allows_markers_and_blocks_ids_or_floats(self):
+        self.assertEqual(sanitize_query("T1D HbA1c C-peptide CD3"), "T1D HbA1c C-peptide CD3")
+        self.assertEqual(sanitize_query("human islets insulin perifusion"), "human islets insulin perifusion")
+        for bad in ("HPAP-001 insulin", "nPOD 6123", "hba1c 8.50", "/etc/passwd", "donor_id test"):
+            with self.assertRaises(ValueError):
+                sanitize_query(bad)
 
     def test_local_qwen_and_openai_clients_inherit_base(self):
         self.assertTrue(is_local_url("http://127.0.0.1:8003/v1"))
@@ -223,7 +225,7 @@ PY
         self.assertEqual(note["steps"], [4])
         self.assertIn("challenge-interpretation", seen[0])
         self.assertIn("search result:", seen[1])
-        self.assertIn("vocabulary keys", seen[2])
+        self.assertIn("donor/sample IDs", seen[2])
 
 
 if __name__ == "__main__":

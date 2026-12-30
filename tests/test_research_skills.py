@@ -66,5 +66,5 @@ class UnifiedSkillTests(unittest.TestCase):
         self.assertIn("skill result:", r4.observation)
 
     def test_offline_literature_search_covers_all_inventories(self):
-        res = search([["insulin", "perifusion"]], self.index, online=False, limit=3)
+        res = search(["insulin perifusion"], self.index, online=False, limit=3)
         self.assertGreaterEqual(len(res["papers"]), 1)

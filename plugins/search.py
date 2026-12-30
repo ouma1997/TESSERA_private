@@ -1,4 +1,4 @@
-"""Curated public-term literature search plugin."""
+"""General literature search plugin (local bibliography + optional online)."""
 
 from __future__ import annotations
 
@@ -12,39 +12,24 @@ from urllib.request import urlopen
 from plugins import PluginResult, RunContext
 from plugins.skills import SkillIndex
 
-TERMS = {
-    "insulin": "insulin secretion",
-    "glucagon": "glucagon secretion",
-    "glucose": "glucose stimulation",
-    "kcl": "potassium chloride",
-    "perifusion": "perifusion",
-    "heterogeneity": "donor heterogeneity",
-    "calcium": "calcium dynamics",
-    "t1d": "type 1 diabetes",
-    "content": "insulin content",
-    "normalization": "normalization",
-    "variability": "reproducibility",
-    "purity": "islet purity",
-    "viability": "islet viability",
-    "discordance": "discordance",
-    "confounding": "confounding",
-    "negative": "no association",
-    "composition": "islet cell composition",
-    "alpha": "alpha cells",
-    "beta": "beta cells",
-    "kinetics": "secretion kinetics",
-    "assay": "measurement variability",
-}
+_BLOCKED_ID_RE = re.compile(r"\b(hpap|npod|rrid|unos|ssn|mrn|dob|patient_name|donor_id)\b", re.I)
+_BLOCKED_NUM_RE = re.compile(r"(\d+\.\d+|\b\d{3,}\b|[A-Za-z]+[-_]\d{2,})")
+_ALLOWED_QUERY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 +\-]{1,99}$")
 
 
-def public_query(terms: list[str]) -> str:
-    if (
-        not isinstance(terms, list)
-        or not 1 <= len(terms) <= 3
-        or not all(isinstance(t, str) and t in TERMS for t in terms)
-    ):
-        raise ValueError("Use one to three public vocabulary keys")
-    return "human islets " + " ".join(TERMS[t] for t in terms)
+def sanitize_query(raw: str) -> str:
+    """Allow short biomedical queries (e.g. T1D, HbA1c, CD3) while blocking IDs, floats, and paths."""
+    q = re.sub(r"\s+", " ", (raw or "").strip())
+    if not q or len(q) > 100:
+        raise ValueError("Search query must be 2–100 characters.")
+    if not _ALLOWED_QUERY_RE.fullmatch(q):
+        raise ValueError("Use plain biomedical terms only (letters, short marker digits, spaces, hyphens).")
+    if _BLOCKED_ID_RE.search(q) or _BLOCKED_NUM_RE.search(q):
+        raise ValueError("Search query cannot contain donor/sample IDs, decimals, or multi-digit numbers.")
+    words = q.split()
+    if not 1 <= len(words) <= 10:
+        raise ValueError("Use 1 to 10 search terms.")
+    return q
 
 
 def _paper(source, title, doi, pmid, pmcid, passages):
@@ -85,7 +70,7 @@ def _paperclip(query: str, limit: int, warnings: list[str]):
     ids = re.findall(r"^\s*(PMC\d+)\s*·", hits, re.M)
     if not ids and not re.search(r"(Found 0 |No (results|papers))", hits, re.I):
         raise ValueError("Unexpected Paperclip search format")
-    keywords = set(query.lower().split()) - {"human", "islets"}
+    keywords = set(re.findall(r"[a-z0-9]+", query.lower()))
     for pmc in list(dict.fromkeys(ids))[:limit]:
         base = f"/papers/{pmc}"
         try:
@@ -102,9 +87,7 @@ def _paperclip(query: str, limit: int, warnings: list[str]):
             for num, line in re.findall(r"^L(\d+): (.+)$", body, re.M):
                 if line.strip().lower() in ("references", "bibliography"):
                     break
-                score = len(keywords.intersection(re.findall("[a-z]+", line.lower())))
-                if score and re.search(r"\b(human|donors?)\b", line, re.I):
-                    score += 2
+                score = len(keywords.intersection(re.findall(r"[a-z0-9]+", line.lower())))
                 if score and len(line) >= 80 and not re.match(r"^\d+\.", line):
                     lines.append((score, "L" + num, line))
             for _, key, line in sorted(lines, key=lambda row: -row[0])[:2]:
@@ -117,10 +100,7 @@ def _paperclip(query: str, limit: int, warnings: list[str]):
 def _europe(query: str, limit: int, warnings: list[str]):
     params = urlencode(
         dict(
-            query='SRC:MED AND HAS_ABSTRACT:Y AND (TITLE_ABS:"human islets" OR '
-            'TITLE_ABS:"human pancreatic islets") AND ('
-            + query.removeprefix("human islets ")
-            + ")",
+            query=f"SRC:MED AND HAS_ABSTRACT:Y AND ({query})",
             format="json",
             resultType="core",
             pageSize=limit,
@@ -141,9 +121,7 @@ def _skills_lit(query: str, limit: int, index: SkillIndex):
         row = hit["text"].strip("|").split("|")
         if len(row) < 6:
             continue
-        doi = ""
-        pmid = ""
-        pmcid = ""
+        doi, pmid, pmcid = "", "", ""
         for cell in row:
             c = cell.strip(" `")
             if not doi:
@@ -168,12 +146,13 @@ def _skills_lit(query: str, limit: int, index: SkillIndex):
             break
 
 
-def search(terms: list[list[str]], index: SkillIndex, online: bool = False, limit: int = 3) -> dict:
+def search(queries: list[str], index: SkillIndex, online: bool = False, limit: int = 3) -> dict:
     if not 1 <= limit <= 5:
         raise ValueError("Expected 1–5 hits per source")
+    cleaned = [sanitize_query(q) for q in queries]
     papers, log = [], []
     providers = {"paperclip": _paperclip, "europepmc": _europe} if online else {}
-    for query in [public_query(keys) for keys in terms]:
+    for query in cleaned:
         for name, provider in {**providers, "skills": _skills_lit}.items():
             warnings: list[str] = []
             entry = dict(query=query, source=name, hits=[], warnings=warnings)
@@ -208,18 +187,19 @@ class SearchPlugin:
         self.limit = limit
         mode = "online+local" if online else "local bibliography only"
         self.prompt_hint = (
-            "Put 1 to 3 space-separated public vocabulary keys from: "
-            f"{', '.join(sorted(TERMS))}. Mode: {mode}."
+            "Put a short biomedical search query (1–10 plain terms, e.g. 'T1D insulitis CD3' "
+            "or 'human islets insulin perifusion'; no donor IDs, decimals, or paths). "
+            f"Mode: {mode}."
         )
 
     def run(self, body: str, ctx: RunContext) -> PluginResult:
         raw = body.strip().splitlines()[0].strip() if body.strip() else ""
-        keys = [tok.strip().lower() for tok in re.split(r"[\s,]+", raw) if tok.strip()]
-        result = search([keys], self.index, online=self.online, limit=self.limit)
+        query = sanitize_query(raw)
+        result = search([query], self.index, online=self.online, limit=self.limit)
         papers = result["papers"]
         if not papers:
             warns = [w for s in result["searches"] for w in s.get("warnings", [])]
-            out = f"No papers found for terms={keys}. Warnings={warns}"
+            out = f"No papers found for query='{query}'. Warnings={warns}"
         else:
             lines = []
             for p in papers[:4]:
@@ -230,5 +210,5 @@ class SearchPlugin:
         return PluginResult(
             observation=f"Step {ctx.step}, search result:\n{out}",
             ok=True,
-            meta=dict(query=" ".join(keys), online=self.online, n_papers=len(papers)),
+            meta=dict(query=query, online=self.online, n_papers=len(papers)),
         )
