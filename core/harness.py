@@ -34,22 +34,50 @@ def _parse_xml_tool_call(reply: str, tool_names: tuple[str, ...]) -> tuple[str, 
     }
     if not params:
         return None
-    if name in ("read", "edit") or len(params) > 1:
+    if name in ("read", "edit", "memory") or len(params) > 1:
         coerced: dict[str, Any] = {}
         for k, v in params.items():
-            coerced[k] = int(v.strip()) if k in ("offset", "limit") and v.strip().isdecimal() else v
+            s = v.strip()
+            if k in ("offset", "limit", "support_n") and s.isdecimal():
+                coerced[k] = int(s)
+            elif name == "memory" and k in ("steps", "details", "work_files", "related_ids", "drafts") and s[:1] in "[{":
+                try:
+                    coerced[k] = json.loads(s)
+                except json.JSONDecodeError:
+                    coerced[k] = v
+            else:
+                coerced[k] = v
         return name, json.dumps(coerced, ensure_ascii=False)
     return name, next(iter(params.values()))
 
 
+def _maybe_route_json_tool(body: str, tool_names: tuple[str, ...]) -> tuple[str, str] | None:
+    """If a model wraps a memory/read/edit payload in ```json instead of ```<tool>, route cleanly."""
+    try:
+        obj = json.loads(body)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(obj, dict):
+        return None
+    if "memory" in tool_names and obj.get("op") in ("query", "propose"):
+        return "memory", body
+    return None
+
+
 def parse(reply: str, tool_names: tuple[str, ...]) -> tuple[str, str]:
     if reply.strip().startswith("{"):
-        return "json", reply
+        routed = _maybe_route_json_tool(reply, tool_names)
+        return routed if routed is not None else ("json", reply)
     allowed = ("json", *tool_names)
     pat = r"^```(" + "|".join(re.escape(n) for n in allowed) + r")\s*\n(.*?)^```[ \t]*$"
     blocks = re.findall(pat, reply, re.M | re.S)
     if len(blocks) == 1:
-        return blocks[0]
+        action, body = blocks[0]
+        if action == "json":
+            routed = _maybe_route_json_tool(body, tool_names)
+            if routed is not None:
+                return routed
+        return action, body
     if not blocks:
         xml_call = _parse_xml_tool_call(reply, tool_names)
         if xml_call is not None:
@@ -91,6 +119,9 @@ def run(
     starter: str | None = None,
     temperature: float = 0.0,
     max_tokens: int = 2048,
+    memory_store: Path | None = None,
+    author_agent: str = "general_agent",
+    modality: str | None = None,
 ) -> dict[str, Any]:
     """Run one episode. Host manages data isolation & receipts; plugins provide all tools."""
     registry = {p.name: p for p in plugins}
@@ -109,6 +140,9 @@ def run(
     hints = "\n".join(f"- ```{p.name}```: {p.prompt_hint}" for p in plugins)
     system = BASE_SYSTEM + ("\n\nAvailable tools:\n" + hints if hints else "")
     request = task + "\nPrevious episodes:\n" + json.dumps(prior, ensure_ascii=False)
+    if memory_store is not None:
+        catalog = memory.MemoryStore(memory_store).render_catalog(modality=modality)
+        request += "\n\nShared memory catalog:\n" + catalog
     messages: list[dict[str, Any]] = [
         dict(role="system", content=system),
         dict(role="user", content=request),
@@ -128,6 +162,9 @@ def run(
             plugins=list(registry),
             mounts=sorted(mounts),
             prior=prior,
+            memory_store=str(memory_store) if memory_store is not None else None,
+            author_agent=author_agent,
+            modality=modality,
             task=task,
             budget=budget,
             system=system,
@@ -136,51 +173,86 @@ def run(
 
     successful: dict[int, Path] = {}
     tool_names = tuple(registry)
-    with (out / "events.jsonl").open("x", encoding="utf-8") as events:
-        for step in range(1, budget + 2):
-            reasoning = ""
-            if step == 1 and starter:
-                reply, usage, origin = starter, {}, "debug fixture"
-            else:
-                answer = client.chat(messages, temperature=temperature, max_tokens=max_tokens)
-                reply, usage, origin = answer.content, answer.raw_usage, "model"
-                reasoning = getattr(answer, "reasoning", "") or ""
-            event: dict[str, Any] = dict(step=step, origin=origin, reply=reply, usage=usage)
-            if reasoning:
-                event["reasoning_chars"] = len(reasoning)
-            messages.append(dict(role="assistant", content=reply))
-            try:
-                action, body = parse(reply, tool_names)
-                if step >= budget and action != "json":
-                    raise ValueError("Only the final JSON note is allowed now.")
-                note = memory.validate_note(body, successful) if action == "json" else None
-            except ValueError as exc:
-                obs: Any = str(exc)
-                event["rejected"] = obs
-            else:
-                if note:
-                    event["action"] = "finish"
-                    print(json.dumps(event), file=events, flush=True)
-                    memory.save(out, digest, prior, note)
-                    return note
-                plugin = registry[action]
-                ctx = RunContext(step=step, out_dir=out, data=data, mounts=mounts)
+
+    def _commit_staged() -> None:
+        if memory_store is None:
+            return
+        drafts = memory.load_staged_drafts(out)
+        if not drafts:
+            return
+        store = memory.MemoryStore(memory_store)
+        rep = store.commit_drafts(
+            drafts,
+            out_dir=out,
+            successful=successful,
+            input_sha256=digest,
+            author_agent=author_agent,
+            modality=modality or "general",
+        )
+        save_json(out / "memory_commit.json", rep.to_dict())
+
+    try:
+        with (out / "events.jsonl").open("x", encoding="utf-8") as events:
+            for step in range(1, budget + 2):
+                reasoning = ""
+                if step == 1 and starter:
+                    reply, usage, origin = starter, {}, "debug fixture"
+                else:
+                    answer = client.chat(messages, temperature=temperature, max_tokens=max_tokens)
+                    reply, usage, origin = answer.content, answer.raw_usage, "model"
+                    reasoning = getattr(answer, "reasoning", "") or ""
+                event: dict[str, Any] = dict(step=step, origin=origin, reply=reply, usage=usage)
+                if reasoning:
+                    event["reasoning_chars"] = len(reasoning)
+                    event["reasoning"] = reasoning
+                messages.append(dict(role="assistant", content=reply))
                 try:
-                    res = plugin.run(body, ctx)
-                    obs = res.observation
-                    if res.step_dir is not None and res.ok:
-                        successful[step] = res.step_dir
-                    event.update(action=action, ok=res.ok, **res.meta)
+                    action, body = parse(reply, tool_names)
+                    if step >= budget and action != "json":
+                        raise ValueError("Only the final JSON note is allowed now.")
+                    note = memory.validate_note(body, successful) if action == "json" else None
                 except ValueError as exc:
-                    obs = str(exc)
+                    obs: Any = str(exc)
                     event["rejected"] = obs
-            print(json.dumps(event), file=events, flush=True)
-            hint = f"\nEligible step numbers: {list(successful)}. Remaining decisions: {budget - step}."
-            if budget - step <= 1:
-                hint += " Finish with the JSON note. Only include results from eligible steps. No more code."
-            if isinstance(obs, list):
-                obs[0]["text"] += hint
-            else:
-                obs = str(obs) + hint
-            messages.append(dict(role="user", content=obs))
-    raise RuntimeError("Budget exhausted. Trace saved without a new memory.")
+                else:
+                    if note:
+                        if memory_store is not None:
+                            try:
+                                raw_obj = json.loads(body)
+                                extra_drafts = raw_obj.get("memory_drafts") if isinstance(raw_obj, dict) else None
+                                if isinstance(extra_drafts, list) and extra_drafts:
+                                    with (out / "memory_drafts.jsonl").open("a", encoding="utf-8") as dfh:
+                                        for d in extra_drafts:
+                                            if isinstance(d, dict):
+                                                dfh.write(json.dumps(d, ensure_ascii=False) + "\n")
+                            except json.JSONDecodeError:
+                                pass
+                        event["action"] = "finish"
+                        print(json.dumps(event), file=events, flush=True)
+                        memory.save(out, digest, prior, note)
+                        return note
+                    plugin = registry[action]
+                    ctx = RunContext(step=step, out_dir=out, data=data, mounts=mounts)
+                    try:
+                        res = plugin.run(body, ctx)
+                        obs = res.observation
+                        if res.step_dir is not None and res.ok:
+                            successful[step] = res.step_dir
+                        event.update(action=action, ok=res.ok, **res.meta)
+                        obs_text = obs[0]["text"] if isinstance(obs, list) and obs and isinstance(obs[0], dict) else str(obs)
+                        event["observation"] = obs_text[:6000]
+                    except ValueError as exc:
+                        obs = str(exc)
+                        event["rejected"] = obs
+                print(json.dumps(event), file=events, flush=True)
+                hint = f"\nEligible step numbers: {list(successful)}. Remaining decisions: {budget - step}."
+                if budget - step <= 1:
+                    hint += " Finish with the JSON note. Only include results from eligible steps. No more code."
+                if isinstance(obs, list):
+                    obs[0]["text"] += hint
+                else:
+                    obs = str(obs) + hint
+                messages.append(dict(role="user", content=obs))
+        raise RuntimeError("Budget exhausted. Trace saved without a new memory.")
+    finally:
+        _commit_staged()

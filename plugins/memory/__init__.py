@@ -8,6 +8,18 @@ from pathlib import Path
 from typing import Any
 
 from core.artifacts import save_json, sha256_file
+from plugins.memory.plugin import MemoryPlugin, load_staged_drafts
+from plugins.memory.store import MemoryStore
+
+__all__ = [
+    "MemoryPlugin",
+    "MemoryStore",
+    "NOTE_PROMPT",
+    "load_staged_drafts",
+    "recall",
+    "save",
+    "validate_note",
+]
 
 NOTE_PROMPT = """To finish after inspecting a chart from a successful step, reply with a single JSON object with keys:
 steps (JSON array of integers, e.g. [1, 2, 5], chosen strictly from Eligible step numbers; do not cite failed steps or skill/search/read/edit steps; include the plot step),
@@ -17,7 +29,8 @@ visual (a specific visible feature),
 limitation (uncertainty or alternative),
 update (what changed relative to prior notes or initial expectation),
 next (one unresolved question for future work).
-All fields except steps are nonempty strings. If inconclusive say so."""
+All fields except steps are nonempty strings. If inconclusive say so.
+When a shared memory store is active, you may also include an optional "memory_drafts" JSON array of draft objects to commit at finish."""
 
 
 def recall(previous: Path | None, digest: str) -> list[dict[str, Any]]:

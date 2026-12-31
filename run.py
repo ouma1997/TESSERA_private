@@ -15,6 +15,7 @@ from config import LLM_BASE_URL, LLM_MODEL, MODALITY_SKILLS
 from core.harness import run
 from core.llm import is_local_url, make_client
 from plugins.bash_sandbox import BashSandboxPlugin
+from plugins.memory import MemoryPlugin
 from plugins.search import SearchPlugin
 from plugins.skills import SkillIndex, SkillsPlugin
 from plugins.workspace import EditPlugin, ReadPlugin
@@ -132,6 +133,8 @@ def main() -> None:
     parser.add_argument("--drop-cols", default="", help="Comma-separated columns to drop from single CSV/TSV before mounting.")
     parser.add_argument("--task", default="", help="Optional custom scientific question/instruction.")
     parser.add_argument("--modality", choices=sorted(MODALITY_SKILLS), help="Highlight active modality skill.")
+    parser.add_argument("--agent-id", default="", help="Agent author tag for shared memory store.")
+    parser.add_argument("--memory-store", type=Path, help="Path to shared memory_store.json for cross-episode evolution.")
     parser.add_argument("--previous", type=_episode_name)
     parser.add_argument("--out-root", type=Path, default=DEFAULT_OUT_ROOT)
     parser.add_argument("--budget", type=int, default=7)
@@ -196,7 +199,12 @@ def main() -> None:
                 file=sys.stderr,
             )
 
+    agent_id = args.agent_id.strip() or (f"{args.modality}_agent" if args.modality else "general_agent")
     plugins: list = [BashSandboxPlugin(timeout=args.timeout), ReadPlugin(), EditPlugin()]
+    if args.memory_store is not None:
+        plugins.append(
+            MemoryPlugin(args.memory_store, author_agent=agent_id, modality=args.modality or "general")
+        )
     idx = SkillIndex() if (args.skills or args.search) else None
     if args.skills:
         plugins.append(SkillsPlugin(idx, modality=args.modality))
@@ -219,6 +227,9 @@ def main() -> None:
         starter=DEBUG_STARTER if args.debug_fixture else None,
         temperature=temperature,
         max_tokens=max_tokens,
+        memory_store=args.memory_store,
+        author_agent=agent_id,
+        modality=args.modality,
     )
     print(out / "memory.json")
 
