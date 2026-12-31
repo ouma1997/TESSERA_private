@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,7 @@ from core.llm import is_local_url, make_client
 from plugins.bash_sandbox import BashSandboxPlugin
 from plugins.search import SearchPlugin
 from plugins.skills import SkillIndex, SkillsPlugin
+from plugins.workspace import EditPlugin, ReadPlugin
 
 DEFAULT_OUT_ROOT = Path.home() / ".local" / "state" / "tessera" / "runs"
 SYNTHETIC_COLS = (
@@ -133,20 +135,30 @@ def main() -> None:
     parser.add_argument("--previous", type=_episode_name)
     parser.add_argument("--out-root", type=Path, default=DEFAULT_OUT_ROOT)
     parser.add_argument("--budget", type=int, default=7)
+    parser.add_argument("--timeout", type=int, default=25, help="Per-step bash sandbox timeout in seconds.")
     parser.add_argument("--base-url", default=LLM_BASE_URL, help="OpenAI-compatible /v1 base URL.")
     parser.add_argument("--model", default=LLM_MODEL, help="Model ID served at --base-url.")
+    parser.add_argument("--thinking", action="store_true", help="Enable model reasoning (local Qwen4).")
+    parser.add_argument("--reasoning-effort", choices=("low", "high", "xhigh"), help="Reasoning effort when --thinking is set.")
+    parser.add_argument("--temperature", type=float, default=None, help="Sampling temperature (default: 1.0 with --thinking, else 0.0).")
+    parser.add_argument("--max-tokens", type=int, default=None, help="Max output tokens per turn (default: 8192 with --thinking, else 2048).")
     parser.add_argument("--allow-remote", action="store_true", help="Explicitly permit non-loopback endpoints (non-private data only).")
     parser.add_argument("--skills", action="store_true", help="Attach SkillsPlugin.")
     parser.add_argument("--search", action="store_true", help="Attach SearchPlugin.")
     parser.add_argument("--online", action="store_true", help="Allow curated public-term online search.")
     args = parser.parse_args()
 
+    if args.reasoning_effort and not args.thinking:
+        parser.error("--reasoning-effort requires --thinking")
     if not is_local_url(args.base_url) and not args.allow_remote:
         parser.error("Remote endpoint requires --allow-remote (never send private clinical data remotely).")
     client = make_client(
         base_url=args.base_url,
         model=args.model,
         allow_remote=args.allow_remote,
+        timeout=300 if args.thinking else 120,
+        enable_thinking=args.thinking,
+        reasoning_effort=args.reasoning_effort,
     )
     if is_local_url(args.base_url) and not client.is_available():
         parser.error(f"Start the configured local model ({args.model}) at {args.base_url}")
@@ -174,14 +186,25 @@ def main() -> None:
 
     args.out_root.mkdir(parents=True, exist_ok=True, mode=0o700)
     if args.out_root.stat().st_mode & 0o077:
-        parser.error("Use a private output directory (mode 0700)")
+        try:
+            args.out_root.chmod(0o700)
+        except OSError as exc:
+            parser.error(f"Cannot set mode 0700 on output directory: {exc}")
+        if args.out_root.stat().st_mode & 0o077:
+            print(
+                f"Warning: filesystem for {args.out_root} does not enforce POSIX 0700 permissions; keep outputs out of git.",
+                file=sys.stderr,
+            )
 
-    plugins: list = [BashSandboxPlugin()]
+    plugins: list = [BashSandboxPlugin(timeout=args.timeout), ReadPlugin(), EditPlugin()]
     idx = SkillIndex() if (args.skills or args.search) else None
     if args.skills:
         plugins.append(SkillsPlugin(idx, modality=args.modality))
     if args.search:
         plugins.append(SearchPlugin(idx, online=args.online))
+
+    temperature = args.temperature if args.temperature is not None else (1.0 if args.thinking else 0.0)
+    max_tokens = args.max_tokens if args.max_tokens is not None else (8192 if args.thinking else 2048)
 
     out = args.out_root / args.episode
     run(
@@ -194,6 +217,8 @@ def main() -> None:
         previous=args.out_root / args.previous if args.previous else None,
         budget=args.budget,
         starter=DEBUG_STARTER if args.debug_fixture else None,
+        temperature=temperature,
+        max_tokens=max_tokens,
     )
     print(out / "memory.json")
 

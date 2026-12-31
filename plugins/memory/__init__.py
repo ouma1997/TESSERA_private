@@ -10,7 +10,7 @@ from typing import Any
 from core.artifacts import save_json, sha256_file
 
 NOTE_PROMPT = """To finish after inspecting a chart from a successful step, reply with a single JSON object with keys:
-steps (list of successful step numbers in this episode, include the plot),
+steps (JSON array of integers, e.g. [1, 2, 5], chosen strictly from Eligible step numbers; do not cite failed steps or skill/search/read/edit steps; include the plot step),
 evidence (copy ONE exact numeric console line from a cited step),
 observation (describe your actual result with n and measured values),
 visual (a specific visible feature),
@@ -48,10 +48,11 @@ def validate_note(raw: str, successful: dict[int, Path]) -> dict[str, Any]:
     ):
         raise ValueError("Include every requested note field as text.")
     refs = note.get("steps")
-    if isinstance(refs, list):
-        refs = note["steps"] = [int(i) if str(i).isdecimal() else i for i in refs]
-    if not isinstance(refs, list) or not all(type(i) is int and i in successful for i in refs):
-        raise ValueError("Cite only successful steps in this episode.")
+    if not isinstance(refs, list) or not refs:
+        raise ValueError("Field 'steps' must be a nonempty JSON array of integer step numbers, e.g. [1, 2].")
+    refs = note["steps"] = [int(i) if str(i).isdecimal() else i for i in refs]
+    if not all(type(i) is int and i in successful for i in refs):
+        raise ValueError(f"Cite only Eligible step numbers {sorted(successful)} in 'steps'.")
     if not any((successful[i] / "plot.png").exists() for i in refs):
         raise ValueError("Generate and inspect a chart and cite its step before finishing.")
     quote = note["evidence"].strip()

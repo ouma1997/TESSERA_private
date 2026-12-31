@@ -29,6 +29,7 @@ class LLMResponse:
     content: str
     truncated_think: bool
     raw_usage: dict[str, Any]
+    reasoning: str = ""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -119,17 +120,22 @@ class BaseChatClient:
         )
         with self._http.open(req, timeout=self.timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        msg_content = data["choices"][0]["message"].get("content", "")
+        msg = data["choices"][0]["message"]
+        msg_content = msg.get("content", "")
         if isinstance(msg_content, list):
             msg_content = "".join(
                 part.get("text", "") for part in msg_content if isinstance(part, dict)
             )
+        reasoning = str(msg.get("reasoning_content") or "").strip()
         cleaned, truncated = _strip_think(str(msg_content or ""))
+        if not cleaned and reasoning:
+            truncated = True
         return LLMResponse(
             model=data.get("model", self.model),
             content=cleaned,
             truncated_think=truncated,
             raw_usage=data.get("usage", {}),
+            reasoning=reasoning,
         )
 
 
@@ -143,13 +149,17 @@ class LocalQwenClient(BaseChatClient):
         *,
         timeout: int = 120,
         enable_thinking: bool = False,
+        reasoning_effort: str | None = None,
     ) -> None:
         if not is_local_url(base_url):
             raise ValueError(f"LocalQwenClient requires a loopback URL, got: {base_url}")
         if "uncensored" in model.lower() or "heretic" in model.lower():
             raise ValueError(f"Refusing uncensored model per project config: {model}")
+        if reasoning_effort is not None and not enable_thinking:
+            raise ValueError("reasoning_effort requires enable_thinking=True")
         super().__init__(base_url, model, timeout=timeout, bypass_proxy=True)
         self.enable_thinking = enable_thinking
+        self.reasoning_effort = reasoning_effort
 
     def is_available(self) -> bool:
         models = self._get_models()
@@ -162,7 +172,13 @@ class LocalQwenClient(BaseChatClient):
         max_tokens: int,
     ) -> dict[str, Any]:
         payload = super()._build_payload(messages, temperature, max_tokens)
-        payload["chat_template_kwargs"] = {"enable_thinking": self.enable_thinking}
+        kwargs: dict[str, Any] = {"enable_thinking": self.enable_thinking}
+        if self.enable_thinking:
+            if self.reasoning_effort is not None:
+                kwargs["reasoning_effort"] = self.reasoning_effort
+            payload.setdefault("top_p", 0.95)
+            payload.setdefault("top_k", 20)
+        payload["chat_template_kwargs"] = kwargs
         return payload
 
     def _check_before_send(self, messages: list[dict[str, Any]]) -> None:
@@ -238,10 +254,18 @@ def make_client(
     api_key: str | None = None,
     allow_remote: bool = False,
     timeout: int = 120,
+    enable_thinking: bool = False,
+    reasoning_effort: str | None = None,
 ) -> BaseChatClient:
     """Return LocalQwenClient for local Qwen endpoints, else OpenAIClient."""
     if is_local_url(base_url) and "qwen" in model.lower():
-        return LocalQwenClient(base_url=base_url, model=model, timeout=timeout)
+        return LocalQwenClient(
+            base_url=base_url,
+            model=model,
+            timeout=timeout,
+            enable_thinking=enable_thinking,
+            reasoning_effort=reasoning_effort,
+        )
     return OpenAIClient(
         model=model,
         base_url=base_url,

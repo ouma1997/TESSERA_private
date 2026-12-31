@@ -77,13 +77,15 @@ def execute(
             "--remount-ro", "/",
             "--chdir", "/work",
             "--setenv", "HOME", "/work",
+            "--setenv", "XDG_CACHE_HOME", "/tmp/cache",
+            "--setenv", "MPLCONFIGDIR", "/tmp/mpl",
             "--setenv", "PATH", "/py/bin:/usr/bin:/bin",
             "--setenv", "MPLBACKEND", "Agg",
             "--setenv", "OPENBLAS_NUM_THREADS", "1",
             "--setenv", "OMP_NUM_THREADS", "1",
             "/usr/bin/prlimit",
             "--as=2147483648",
-            "--cpu=20",
+            f"--cpu={max(20, timeout - 5)}",
             "--fsize=4194304",
             "--nproc=32",
             "--nofile=128",
@@ -127,10 +129,10 @@ class BashSandboxPlugin:
     prompt_hint = (
         "Run a fresh isolated bash script (no network, read-only inputs at /data.csv and/or /data/, "
         "writable cwd /work). Files in /work persist across steps and are copied on --previous. "
-        "Only plot.png is cleared before each step. Standard CLI tools and `python` "
-        "(pandas, numpy, scipy, sklearn, "
-        "matplotlib) are on PATH. Use fixed seeds. Print concise aggregate results with n and "
-        "uncertainty; never print individual records. Save a legible chart to plot.png in /work."
+        "Only plot.png is cleared before each step. Standard CLI tools (including pdftotext) and "
+        "`python` (pandas, numpy, scipy, sklearn, matplotlib) are on PATH. Use fixed seeds. "
+        "Print concise aggregate results with n and uncertainty; never print individual records. "
+        "Save a legible chart to plot.png in /work. Trimmed logs are saved under /work/.logs/."
     )
 
     def __init__(self, timeout: int = 25) -> None:
@@ -138,12 +140,27 @@ class BashSandboxPlugin:
 
     def run(self, body: str, ctx: RunContext) -> PluginResult:
         folder = ctx.out_dir / f"step-{ctx.step}"
+        work = ctx.out_dir / "work"
         status = execute(
-            body, ctx.data, folder, mounts=ctx.mounts, work=ctx.out_dir / "work", timeout=self.timeout
+            body, ctx.data, folder, mounts=ctx.mounts, work=work, timeout=self.timeout
         )
-        log = (folder / "console.txt").read_text(errors="replace")
-        if len(log) > 4000:
-            log = log[:1800] + "\n[... trimmed ...]\n" + log[-2000:]
+        full_log = (folder / "console.txt").read_text(errors="replace")
+        trimmed = len(full_log) > 4000
+        log_rel: str | None = None
+        if trimmed:
+            spill = work / ".logs" / f"step-{ctx.step}.txt"
+            spill.parent.mkdir(mode=0o700, exist_ok=True)
+            spill.write_text(full_log, encoding="utf-8")
+            log_rel = f".logs/step-{ctx.step}.txt"
+            n_lines = len(full_log.splitlines())
+            log = (
+                full_log[:1800]
+                + f"\n[... trimmed ({len(full_log)} chars, {n_lines} lines). "
+                + f"Full output saved to /work/{log_rel}; inspect with `read` ...]\n"
+                + full_log[-2000:]
+            )
+        else:
+            log = full_log
         text = f"Step {ctx.step}, exit {status}. Console:\n{log}"
         image = folder / "plot.png"
         if not status and image.exists():
@@ -154,9 +171,12 @@ class BashSandboxPlugin:
             ]
         else:
             obs = text
+        meta: dict[str, object] = dict(exit=status, image=isinstance(obs, list), trimmed=trimmed)
+        if log_rel is not None:
+            meta["log_path"] = log_rel
         return PluginResult(
             observation=obs,
             ok=(status == 0),
             step_dir=folder,
-            meta=dict(exit=status, image=isinstance(obs, list)),
+            meta=meta,
         )

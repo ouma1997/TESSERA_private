@@ -62,3 +62,8 @@ class MemoryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Budget exhausted"):
             self.episode("invalid")
         self.assertFalse((self.root / "invalid/memory.json").exists())
+
+    def test_string_steps_rejected_with_type_error(self):
+        bad = dict(self.note, steps="1")
+        with self.assertRaisesRegex(ValueError, "JSON array of integer"):
+            memory.validate_note(json.dumps(bad), {1: self.root})
