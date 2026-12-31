@@ -1,0 +1,197 @@
+# TESSERA Desk: minimal DeepSeek Harness (dsh 0.2.1-rc.2) patch layer.
+# Completely decoupled from core/, plugins/, and run.py; delete desk/ to remove cleanly.
+
+- id: system-prompt
+  config:
+    includeHarnessIdentity: false
+    personaPrefix: |-
+      You are TESSERA, an interactive research assistant running on {{model}} for multimodal human pancreas biology.
+
+      Workspace & boundaries:
+      - Repository root is at $TESSERA_ROOT. Offline run traces and memory stores are under $TESSERA_ROOT/runs/.
+      - NEVER read, list, search, import, or reference $TESSERA_ROOT/archive/.
+      - NEVER modify raw datasets or runs/m3/local/partition.json.
+      - NEVER send individual donor records or HPAP donor IDs to remote cloud APIs; run individual-level analysis on the local model only.
+      - Use this chat for discussion, planning, inspecting code/traces, and querying memory (`tessera_list_workspace`, `tessera_query_memory`).
+      - Whenever the researcher asks to plan a formal autoresearch agenda or run a controlled analysis committed to SHA-256 verified MemoryStore, call `tessera_plan_topics` (plugins.teacher + Critic) or `tessera_run_episode` (run.py sandbox + SHA-256 MemoryStore) instead of writing ad-hoc unverified scripts.
+      - Report empirical numbers, negative results, and limitations plainly without hype.
+
+- id: skill-filesystem
+  config: &tessera_skills
+    includeDefaultRoots: false
+    customSkillDirs:
+      - !!js process.env.TESSERA_ROOT + '/skills/research'
+      - !!js process.env.TESSERA_ROOT + '/skills/pancreas'
+
+- id: agent-instructions
+  config: &tessera_instructions
+    maxBytes: 65536
+    projectRootMarkers: [pyproject.toml]
+    instructionFileCandidates: [AGENTS.md]
+    localInstructionFileCandidates: []
+
+- id: compaction-basic
+  config: &tessera_compaction
+    thresholdRatio: 0.6
+    headroomTokens: 8192
+
+- id: tool-web
+  disabled: true
+- id: command-goal
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: mcp-resources
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent-list-agents
+  disabled: true
+- id: plan-mode
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: workflow-ptc
+  disabled: true
+- id: tool-workflow
+  disabled: true
+
+- id: agent-preset-registry
+  config:
+    default: tessera
+
+- insert:
+    - id: preset-tessera
+      name: '@deepseek-ai/dsh-agent-preset'
+      disabled: !!js ctx.get('profileContext')?.name === 'headless'
+      config:
+        id: tessera
+        name: TESSERA
+        description: Interactive chat, bash/file trace, and offline run viewer
+        order: 0
+        plugins:
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config: *tessera_instructions
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config: *tessera_skills
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+                config: *tessera_compaction
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+
+- id: preset-standard
+  disabled: true
+- id: preset-ptc
+  disabled: true
+- id: preset-minimal
+  disabled: true
+- id: preset-cordis
+  disabled: true
+
+# --- tools: thin MCP bridge to TESSERA Python modules ---------------------------------------------
+
+- insert:
+    - id: mcp-tessera
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: tessera
+        transport: stdio
+        failOnStartupError: true
+        toolCallTimeoutMs: 1800000
+        command: !!js process.env.TESSERA_PYTHON_BIN
+        args:
+          - !!js process.env.TESSERA_ROOT + '/desk/mcp_bridge.py'
+        env:
+          TESSERA_ROOT: !!js process.env.TESSERA_ROOT
+          TESSERA_PYTHON_BIN: !!js process.env.TESSERA_PYTHON_BIN
+          TESSERA_LOCAL_URL: !!js process.env.TESSERA_LOCAL_URL
+          TESSERA_LOCAL_MODEL: !!js process.env.TESSERA_LOCAL_MODEL
+          OPENAI_API_KEY: !!js process.env.OPENAI_API_KEY || ''
+
+# --- face & trace viewer --------------------------------------------------------------------------
+
+- insert:
+    - id: tessera-desk
+      name: ./plugin/index.js
+
+- id: ui-brand-official
+  disabled: true
+
+- id: locale
+  config:
+    preference: en-x-tessera
+
+# --- removed: DeepSeek account and cloud services -------------------------------------------------
+
+- id: ui-settings-account
+  disabled: true
+- id: account-controller
+  disabled: true
+- id: deepseek-account
+  disabled: true
+- id: llm-deepseek-account
+  disabled: true
+- id: authorization
+  disabled: true
+- id: llm-deepseek
+  disabled: true
+- id: ui-deepseek-model-label-1017
+  disabled: true
+- id: deepseek-llm-api-extensions
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: plugin-package-inventory-deepseek
+  disabled: true
+- id: ui-settings-session-log
+  disabled: true
+- id: web-search-deepseek
+  disabled: true
+- id: web-deepseek-api
+  disabled: true
+- id: ui-settings-web-search
+  disabled: true
+- id: message-feedback
+  disabled: true
+- id: ui-message-feedback
+  disabled: true

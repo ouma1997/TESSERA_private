@@ -1,0 +1,56 @@
+# Model routes for TESSERA Desk (dsh).
+# Default: single-GPU official Qwen4-35B-A3B (UD-IQ4_XS, non-uncensored) via Seppia on :8003.
+# Leaves GPU 1 completely free. OpenAI routes read OPENAI_API_KEY from .env (no donor IDs).
+
+- id: llm-pi-ai
+  config:
+    providers:
+      local-seppia:
+        displayName: "Seppia :8003 · Official Qwen4-35B-A3B (1×4090)"
+        apiKeyEnv: LOCAL_LLM_API_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:8003/v1
+        reasoning: low
+        compat:
+          supportsDeveloperRole: false
+          maxTokensField: max_tokens
+          thinkingFormat: chat-template
+          chatTemplateKwargs:
+            enable_thinking:
+              $var: thinking.enabled
+            reasoning_effort:
+              $var: thinking.effort
+              omitWhenOff: true
+        models:
+        - id: qwen4-35b-a3b-official-ud-iq4_xs
+          name: "[Official] Qwen4-35B-A3B · UD-IQ4_XS (Fast 1×4090) · VL"
+          contextWindow: 131072
+          maxTokens: 32768
+          input:
+          - text
+          - image
+          reasoningEfforts: &qwen4-efforts
+            'off': null
+            low: low
+            medium: high
+            high: xhigh
+        - id: qwen4-35b-a3b-official-q8_0
+          name: "[Official] Qwen4-35B-A3B · Q8_0 (Spilled 1×4090) · VL"
+          contextWindow: 131072
+          maxTokens: 32768
+          input:
+          - text
+          - image
+          reasoningEfforts: *qwen4-efforts
+      openai:
+        displayName: OpenAI (Aggregate Only / No Donor IDs)
+        apiKeyEnv: OPENAI_API_KEY
+        models:
+        - id: gpt-6.3-astra
+        - id: gpt-6.1-sol
+
+- id: agent-default-model
+  config:
+    provider: local-seppia
+    model: qwen4-35b-a3b-official-ud-iq4_xs
+    reasoningEffort: low
