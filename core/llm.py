@@ -224,8 +224,11 @@ class OpenAIClient(BaseChatClient):
         max_tokens: int,
     ) -> dict[str, Any]:
         payload = super()._build_payload(messages, temperature, max_tokens)
-        if re.match(r"^(o\d|gpt-5)", self.model.lower()):
+        low = self.model.lower()
+        if re.match(r"^(o\d|gpt-[56])", low):
             payload["max_completion_tokens"] = payload.pop("max_tokens")
+            if re.match(r"^(o\d|gpt-6)", low):
+                payload.pop("temperature", None)
         return payload
 
     def _check_before_send(self, messages: list[dict[str, Any]]) -> None:
